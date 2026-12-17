@@ -1,99 +1,29 @@
-{% extends 'core/base.html' %}
-{% block title %}Lagerübersicht{% endblock %}
-{% block content %}
-<div class="section-heading mb-4">
-    <div class="title-icon">
-        📦
-    </div>
-    <div>
-        <h1 class="h2 mb-1">Lagerübersicht</h1>
-        <p class="text-muted mb-0">Behalte aktuelle Bestände, Engpässe und Nachbestellungen jederzeit im Blick.</p>
-    </div>
-</div>
-<div class="filter-card p-4 p-lg-5 mb-4">
-    <form method="get" class="row g-3 align-items-center">
-        <div class="col-12 col-lg-4">
-            <label for="search" class="form-label mb-1 text-muted">Suche</label>
-            <input type="text" name="search" id="search" value="{{ request.GET.search }}" placeholder="Artikelname oder SKU" class="form-control">
-        </div>
-        <div class="col-12 col-lg-3">
-            <label for="category" class="form-label mb-1 text-muted">Kategorie</label>
-            <select name="category" id="category" class="form-select">
-                <option value="">Alle Kategorien</option>
-                {% for category in categories %}
-                    <option value="{{ category.name }}" {% if category.name == selected_category %}selected{% endif %}>{{ category.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="col-6 col-lg-2">
-            <div class="form-check form-switch mt-4 pt-1">
-                <input class="form-check-input" type="checkbox" name="understock" value="1" id="understock" {% if request.GET.understock == '1' %}checked{% endif %}>
-                <label class="form-check-label" for="understock">Unter Mindestbestand</label>
-            </div>
-        </div>
-        <div class="col-6 col-lg-2">
-            <div class="form-check form-switch mt-4 pt-1">
-                <input class="form-check-input" type="checkbox" name="no_secondary" value="1" id="no_secondary" {% if request.GET.no_secondary == '1' %}checked{% endif %}>
-                <label class="form-check-label" for="no_secondary">Kein Zweitlager</label>
-            </div>
-        </div>
-        <div class="col-12 col-lg-1 d-grid">
-            <button class="btn btn-primary mt-lg-4">Filtern</button>
-        </div>
-    </form>
-</div>
-<div class="table-responsive glass-inner">
-    <table class="table align-middle mb-0">
-        <thead>
-            <tr>
-                <th scope="col">SKU</th>
-                <th scope="col">Lagerorte</th>
-                <th scope="col">Kategorie</th>
-                <th scope="col">Bestand</th>
-                <th scope="col">Mindestbestand</th>
-                <th scope="col">Preis</th>
-                <th scope="col" class="text-end">Aktionen</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for article in articles %}
-                <tr class="{% if article.stock < article.minimum_stock %}table-danger{% endif %}">
-                    <td class="fw-medium">{{ article.sku }}</td>
-                    <td>
-                        <div class="fw-medium">{{ article.location_primary|default:'-' }}</div>
-                        {% if article.location_secondary %}
-                            <div class="text-muted small">{{ article.location_secondary }}</div>
-                        {% endif %}
-                    </td>
-                    <td>{{ article.category.name }}</td>
-                    <td>
-                        {% if article.stock < article.minimum_stock %}
-                            <span class="badge bg-danger-subtle text-danger-emphasis">{{ article.stock }}</span>
-                        {% else %}
-                            <span class="badge bg-success-subtle text-success-emphasis">{{ article.stock }}</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ article.minimum_stock }}</td>
-                    <td>{{ article.price|floatformat:2 }}&nbsp;€</td>
-                    <td class="text-end table-action-cell">
-                        <a class="btn btn-sm btn-outline-primary" href="{% url 'article_history' article.pk %}">Details</a>
-                        <a class="btn btn-sm btn-secondary" href="{% url 'article_update' article.pk %}">Bearbeiten</a>
-                        <form method="post" action="{% url 'article_delete' article.pk %}" class="d-inline">
-                            {% csrf_token %}
-                            <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Artikel löschen?')">Löschen</button>
-                        </form>
-                    </td>
-                </tr>
-            {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center py-5 text-muted">Keine Artikel gefunden. Passe die Filter an oder lege einen neuen Artikel an.</td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-<div class="d-flex flex-wrap gap-2 mt-4">
-    <a class="btn btn-outline-secondary" href="{% url 'export_articles' %}">Artikel exportieren</a>
-    <a class="btn btn-primary" href="{% url 'import_csv' %}">Artikel importieren</a>
-</div>
+{% extends 'core/base.html' %}{% block content %}
+<div class="bar"><h1>{% if request.resolver_match.url_name == "dashboard" %}Dashboard{% else %}Verkaufsstatistik{% endif %}</h1>
+{% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">CSV exportieren</a>{% endif %}</div>
+<form class="filters">{% include 'core/date_filters.html' %}
+<input name="sku" placeholder="SKU" value="{{ request.GET.sku }}"><input name="brand" placeholder="Marke" value="{{ request.GET.brand }}"><input name="topic" placeholder="Thema" value="{{ request.GET.topic }}">
+<select name="category__name" data-value="{{ request.GET.category__name }}"><option value="">Alle Kategorien</option>{% for c in categories %}<option>{{ c.name }}</option>{% endfor %}</select>
+<select name="group" data-value="{{ request.GET.group|default:'month' }}"><option value="day">Tag</option><option value="week">Woche</option><option value="month">Monat</option><option value="year">Jahr</option></select>
+<button>Auswerten</button></form>
+<div class="metrics">
+<a href="/orders/{{ request.get_full_path|cut:request.path }}"><small>Verkaufsbelege</small><strong>{{ documents }}</strong></a>
+{% for cur,r in revenue.items %}<div><small>Netto · {{ cur }}</small><strong>{{ r.net|floatformat:2 }}</strong></div>{% endfor %}
+<a href="/articles/?filter=low"><small>Unter Minimum</small><strong>{{ low }}</strong></a><a href="/articles/?filter=short"><small>Fehlbestände</small><strong>{{ shortage }}</strong></a><a href="/orders/?mode=issues"><small>Klärfälle gesamt</small><strong>{{ issues }}</strong></a></div>
+<div class="grid"><section><div class="bar"><h2>Nettoumsatz</h2><small>Nach Belegdatum</small></div>
+{% for cur,d,v,p in page_obj %}<div class="chart"><span>{{ d }}</span><div><i style="width:{{ p }}%"></i></div><b class="num">{{ v|floatformat:2 }} {{ cur }}</b></div>{% empty %}<p>Keine datierten Umsätze für diese Auswahl.</p>{% endfor %}
+<p class="muted">{{ undated }} Belege ohne Datum · {{ missing }} Positionen ohne auswertbaren Nettowert. Ohne Zeitfilter sind undatierte Umsätze in der Summe enthalten.</p></section>
+<section><h2>Lagerwert heute</h2><h1>{{ value|floatformat:2 }} EUR</h1>
+<p>Netto-EK für {{ coverage }} von {{ total }} aktiven physischen Artikeln bekannt.</p>
+{% for k,v in units %}<div class="bar"><span>Absatz · {{ k }}</span><strong>{{ v }}</strong></div>{% endfor %}
+<a href="/reorder/">Zur Nachbestellung →</a></section></div>
+<div class="grid">
+<section><h2>Physischer Absatz</h2>{% for k,n in physical|slice:":10" %}<div class="bar"><a href="/articles/?search={{ k|urlencode }}">{{ k }}</a><b>{{ n }}</b></div>{% empty %}Keine aufgelösten Verkäufe.{% endfor %}</section>
+<section><h2>Verkaufte Pakete</h2>{% for k,n in packages|slice:":10" %}<div class="bar"><a href="/orders/?q={{ k|urlencode }}">{{ k }}</a><b>{{ n }}</b></div>{% empty %}Keine Verkäufe.{% endfor %}</section>
+<section><h2>Vertriebskanäle</h2>{% for pair,n in channels %}<div class="bar"><a href="/orders/?marketplace={{ pair.0 }}">{{ pair.0|capfirst }}</a><b>{{ n|floatformat:2 }} {{ pair.1 }}</b></div>{% empty %}Keine bestätigten Werte.{% endfor %}
+<p>{{ cancelled }} Stornos · {{ returns }} Belege mit Rücklauf</p></section>
+{% for cur,r in revenue.items %}<section><h2>Ergebnis · {{ cur }}</h2><p>Brutto {{ r.gross|default_if_none:"unvollständig" }}<br>Rohertrag vor weiteren Kosten {{ r.margin|default_if_none:"unvollständig" }}</p><small>{{ r.missing_cost }} Positionen ohne vergleichbaren Wareneinsatz · {{ r.tax_missing }} ohne Steuerbetrag</small></section>{% endfor %}
+{% for cur,rows in tops.items %}<section><h2>Umsatz nach Verkaufs-SKU · {{ cur }}</h2>{% for k,v in rows|slice:":10" %}<div class="bar"><span>{{ k }}</span><b>{{ v|floatformat:2 }}</b></div>{% endfor %}</section>{% endfor %}
+<section><h2>Gesamtbestand · Bewegungstage</h2>{% for d,n,v in trend|slice:":15" %}<div class="bar"><span>{{ d|date:"d.m.Y" }}</span><strong>{{ n }} ({{ v|stringformat:"+d" }})</strong></div>{% empty %}Keine Buchungen.{% endfor %}</section></div>
+<p class="muted">Lagerkennzahlen sind kanalunabhängig. Bei Komponentenfiltern wird der gesamte zugehörige Belegposten einmal gezählt. Netto umfasst auch kaufmännische Nebenpositionen. Altbelege ohne geprüfte Preisbasis sind ausgeschlossen.</p>
 {% endblock %}
