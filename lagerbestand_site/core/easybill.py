@@ -3,7 +3,6 @@
 import os
 import time
 from datetime import timedelta
-from decimal import Decimal
 from urllib.parse import quote
 
 import requests

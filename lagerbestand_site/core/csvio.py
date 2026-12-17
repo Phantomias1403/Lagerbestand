@@ -2,7 +2,7 @@ import csv
 import io
 import re
 from decimal import Decimal
-from datetime import date, datetime
+from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.db import transaction

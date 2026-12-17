@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-from typing import Iterable
 
 from django.conf import settings
 from django.core.mail import EmailMessage
-from django.db import IntegrityError, transaction
-from django.db.models import F
-from django.urls import reverse
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.template.loader import render_to_string
 

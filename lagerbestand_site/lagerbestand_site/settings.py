@@ -163,3 +163,4 @@ ENABLE_USER_MANAGEMENT = os.environ.get(
 PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hour
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+BACKUP_ROOT = BASE_DIR / "backups"
