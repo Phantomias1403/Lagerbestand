@@ -1,0 +1,43 @@
+x-logging: &rotation
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    logging: *rotation
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME fehlt}
+      POSTGRES_USER: ${DB_USER:?DB_USER fehlt}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  web:
+    build: .
+    env_file: ${LAGER_ENV_FILE:-.env}
+    restart: unless-stopped
+    logging: *rotation
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - media:/app/lagerbestand_site/media
+      - backups:/app/lagerbestand_site/backups
+    ports:
+      - "127.0.0.1:8800:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,os; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/health/',headers={'Host':os.environ['DJANGO_ALLOWED_HOSTS'].split(',')[0],'X-Forwarded-Proto':'https'}),timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 5
+volumes:
+  pgdata:
+  media:
+  backups:

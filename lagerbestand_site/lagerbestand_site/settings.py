@@ -5,35 +5,32 @@ from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
 
-import environ
+from django.core.exceptions import ImproperlyConfigured
 
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR.parent / ".env")
+ENVIRONMENT = os.getenv("ENV","local").lower()
+PRODUCTION = ENVIRONMENT != "local"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or ("local-development-only" if not PRODUCTION else "")
+DEBUG = not PRODUCTION and os.getenv("DJANGO_DEBUG","1")=="1"
+ALLOWED_HOSTS = [s.strip() for s in os.getenv("DJANGO_ALLOWED_HOSTS","" if PRODUCTION else "localhost,127.0.0.1").split(",") if s.strip()]
+if PRODUCTION:
+    if len(SECRET_KEY)<50 or not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Langer DJANGO_SECRET_KEY und explizite Hosts erforderlich")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    if os.getenv("TRUST_PROXY")=="1":
+        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO","https")
 
-
-env = environ.Env()
-
-ENVIRONMENT = os.environ.get("ENV", "local").lower()
-
-env_paths = [
-    BASE_DIR / ".env",
-    BASE_DIR.parent / ".env",
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME":"django.contrib.auth.password_validation."+name} for name in
+    ("UserAttributeSimilarityValidator","MinimumLengthValidator","CommonPasswordValidator","NumericPasswordValidator")
 ]
-for env_path in env_paths:
-    if env_path.exists():
-        env.read_env(str(env_path))
-        break
-
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "change-me")
-DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
-
-ALLOWED_HOSTS: list[str] = os.environ.get(
-    "DJANGO_ALLOWED_HOSTS", "*"
-).split(",")
-
-
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -48,6 +45,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -95,8 +93,9 @@ if DB_ENGINE.endswith("sqlite3"):
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
+            "OPTIONS":{"transaction_mode":"IMMEDIATE","timeout":30},
             "NAME": os.environ.get(
-                "DB_NAME", str(BASE_DIR / "db.sqlite3")
+                "DB_NAME", str(BASE_DIR / "db.sqlite3" if (BASE_DIR / "db.sqlite3").exists() and not (BASE_DIR.parent / "db.sqlite3").exists() else BASE_DIR.parent / "db.sqlite3")
             ),
         }
     }
@@ -109,7 +108,7 @@ else:
             "ENGINE": DB_ENGINE,
             "NAME": os.environ.get("DB_NAME", "lagerbestand"),
             "USER": os.environ.get("DB_USER", "lageruser"),
-            "PASSWORD": os.environ.get("DB_PASSWORD", "lagerpass"),
+            "PASSWORD": os.environ.get("DB_PASSWORD", ""),
             "HOST": os.environ.get("DB_HOST", default_host),
             "PORT": os.environ.get("DB_PORT", "5432"),
         }
@@ -156,10 +155,7 @@ CSRF_TRUSTED_ORIGINS = [
     if host and host != "*"
 ]
 
-ENABLE_USER_MANAGEMENT = os.environ.get(
-    "ENABLE_USER_MANAGEMENT", "1"
-) == "1"
-
+ENABLE_USER_MANAGEMENT = True
 PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hour
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

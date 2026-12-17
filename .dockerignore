@@ -1,0 +1,15 @@
+*
+!requirements.txt
+!lagerbestand_site/
+!lagerbestand_site/**
+**/.env*
+**/*sqlite3*
+**/lagerbestand_db
+**/media/
+**/staticfiles/
+**/backups/
+**/__pycache__/
+**/*.log
+!docs/
+docs/*
+!docs/easybill.csv
