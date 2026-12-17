@@ -3,3 +3,4 @@ TEST-A50;"Test; Nord";2;TEST-A50;Nord;DEMO-01;DE;DE;DE;19;;1,90;;10,00;EUR
 ;Versand;1;;Versand;DEMO-01;DE;DE;DE;19;;0,38;;2,00;EUR
 TEST-B;Test Süd;1;;;DEMO-02;DE;AT;AT;20;;1,00;;5,00;EUR
 ;Individueller Druck;1;;;DEMO-03;DE;DE;DE;19;;;;;EUR
+TEST-OFFEN;Zuordnung offen;1;;;DEMO-04;DE;DE;DE;19;;;;;EUR

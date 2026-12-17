@@ -39,8 +39,8 @@ class SalesTests(TestCase):
     def test_analysis_overlap_repeated_lines_and_undo(self):
         rows = [*self.rows[:2], self.rows[1], *self.rows[2:]]
         self.run_import(rows)
-        self.assertEqual(m.Order.objects.count(), 3)
-        self.assertEqual(m.OrderItem.objects.count(), 5)
+        self.assertEqual(m.Order.objects.count(), 4)
+        self.assertEqual(m.OrderItem.objects.count(), 6)
         self.assertEqual(m.Article.objects.count(), 1)
         self.assertFalse(m.Movement.objects.exists())
         self.assertEqual(m.OrderItem.objects.first().net, Decimal("10"))

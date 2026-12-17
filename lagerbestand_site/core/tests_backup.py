@@ -1,4 +1,5 @@
 import csv
+import tempfile
 import io
 import zipfile
 from decimal import Decimal
@@ -12,9 +13,13 @@ from . import models
 from .forms import BackupImportForm
 
 
-@override_settings(ENABLE_USER_MANAGEMENT=False)
+
 class BackupImportViewTestCase(TestCase):
     def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.enterContext(override_settings(BACKUP_ROOT=temp.name))
+        self.client.force_login(models.User.objects.create(username="test",is_superuser=True))
         self.category = models.Category.objects.create(name="Sticker", prefix="ST")
 
     def _build_backup_zip(self) -> bytes:
@@ -62,10 +67,10 @@ class BackupImportViewTestCase(TestCase):
         zip_buffer.seek(0)
         return zip_buffer.getvalue()
 
-    def test_backup_settings_page_renders_with_include_settings_toggle(self):
+    def test_backup_settings_page_renders_with_confirmation(self):
         response = self.client.get(reverse("settings_backup"))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("include_settings", BackupImportForm().fields)
+        self.assertIn("confirm", BackupImportForm().fields)
         self.assertContains(response, "Backup importieren")
 
     def test_backup_import_restores_articles_and_orders(self):
@@ -78,7 +83,7 @@ class BackupImportViewTestCase(TestCase):
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "on",
-                "include_settings": "on",
+                "confirm": "on",
             },
         )
 
@@ -109,19 +114,19 @@ class BackupImportViewTestCase(TestCase):
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "on",
-                "include_settings": "on",
+                "confirm": "on",
             },
         )
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(models.Article.objects.filter(sku__iexact="ST-001").count(), 1)
-        article = models.Article.objects.get(sku="ST-001")
+        article = models.Article.objects.get(sku="st-001")
         self.assertEqual(article.stock, 20)
 
         item = models.OrderItem.objects.get(order_id=100)
         self.assertEqual(item.article_id, article.id)
 
-    def test_backup_import_reuses_existing_blank_prefix_category(self):
+    def test_backup_rejects_unknown_category(self):
         models.Category.objects.create(name="Sonstiges", prefix="")
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -150,11 +155,9 @@ class BackupImportViewTestCase(TestCase):
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "",
-                "include_settings": "",
+                "confirm": "",
             },
         )
 
-        self.assertEqual(response.status_code, 302)
-        article = models.Article.objects.get(sku="ZZ-001")
-        self.assertEqual(article.category.name, "Sonstiges")
-        self.assertEqual(models.Category.objects.filter(name="Neue Kategorie").count(), 0)
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(models.Article.objects.filter(sku="ZZ-001").exists())
