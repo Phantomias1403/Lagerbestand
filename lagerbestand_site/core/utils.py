@@ -211,30 +211,9 @@ def send_email(to: str, subject: str, template: str, context: dict) -> None:
     email.send(fail_silently=False)
 
 
-def allocate_stock_for_order(order: models.Order) -> None:
-    """Synchronise article stock with items belonging to *order*."""
-    relevant_status = {'offen', 'bezahlt'}
-    if order.status not in relevant_status:
-        return
-    for item in order.items.select_related('article'):
-        models.Article.objects.filter(pk=item.article_id).update(stock=F('stock') - item.quantity)
-        models.Movement.objects.create(
-            article=item.article,
-            quantity=-item.quantity,
-            movement_type='Warenausgang',
-            note=f'Automatische Reservierung für Bestellung #{order.pk}',
-            order=order,
-        )
+from .stock import sync as sync_stock_movements_for_order
 
-
-def sync_stock_movements_for_order(order: models.Order) -> None:
-    """Rebuild stock movements for an order to avoid duplicate deductions."""
-    with transaction.atomic():
-        for movement in models.Movement.objects.filter(order=order).select_related('article'):
-            if movement.article:
-                models.Article.objects.filter(pk=movement.article_id).update(stock=F('stock') + abs(movement.quantity))
-        models.Movement.objects.filter(order=order).delete()
-        allocate_stock_for_order(order)
+allocate_stock_for_order = sync_stock_movements_for_order
 
 
 def apply_category_defaults(category: models.Category) -> int:

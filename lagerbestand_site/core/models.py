@@ -19,7 +19,9 @@ class User(AbstractUser):
     display_name = models.CharField("Anzeigename", max_length=120, blank=True)
     gender = models.CharField("Geschlecht", max_length=20, blank=True)
     bio = models.TextField("Kurzbeschreibung", max_length=500, blank=True)
-    profile_image = models.ImageField("Profilbild", upload_to="profile_pics/", blank=True, null=True)
+    profile_image = models.ImageField(
+        "Profilbild", upload_to="profile_pics/", blank=True, null=True
+    )
 
     class Meta:
         verbose_name: ClassVar[str] = "Benutzer"
@@ -30,7 +32,9 @@ class User(AbstractUser):
 
 
 class TimestampedModel(models.Model):
-    created_at = models.DateTimeField("Erstellt am", default=timezone.now, editable=False)
+    created_at = models.DateTimeField(
+        "Erstellt am", default=timezone.now, editable=False
+    )
     updated_at = models.DateTimeField("Aktualisiert am", auto_now=True)
 
     class Meta:
@@ -41,7 +45,9 @@ class Category(models.Model):
     id: int
     name = models.CharField(max_length=100, unique=True)
     prefix = models.CharField(max_length=20, unique=True, blank=True)
-    default_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    default_price = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0")
+    )
     default_min_stock = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -57,7 +63,9 @@ class Article(TimestampedModel):
     id: int
     name = models.CharField(max_length=120)
     sku = models.CharField(max_length=64, unique=True)
-    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="articles")
+    category = models.ForeignKey(
+        Category, on_delete=models.PROTECT, related_name="articles"
+    )
     category_id: int
     stock = models.IntegerField(default=0, editable=False)
     active = models.BooleanField("Aktiv", default=True, db_index=True)
@@ -66,8 +74,22 @@ class Article(TimestampedModel):
     club = models.CharField("Verein / Stadt", max_length=100, blank=True)
     format = models.CharField("Format", max_length=80, blank=True)
     unit = models.CharField("Basiseinheit", max_length=24, default="Stück")
-    cost = models.DecimalField("Netto-EK je Einheit (EUR)", max_digits=16, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
-    sale_price = models.DecimalField("Netto-VK je Einheit (EUR)", max_digits=16, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
+    cost = models.DecimalField(
+        "Netto-EK je Einheit (EUR)",
+        max_digits=16,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    sale_price = models.DecimalField(
+        "Netto-VK je Einheit (EUR)",
+        max_digits=16,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
     ean = models.CharField("EAN", max_length=20, blank=True)
     supplier = models.CharField("Lieferant", max_length=120, blank=True)
     lead_days = models.PositiveIntegerField("Lieferzeit (Tage)", default=0)
@@ -103,9 +125,13 @@ class Article(TimestampedModel):
 
 class ArticleMixComponent(models.Model):
     id: int
-    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="mix_components")
+    article = models.ForeignKey(
+        Article, on_delete=models.CASCADE, related_name="mix_components"
+    )
     component_sku = models.CharField(max_length=64)
-    component_quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
+    component_quantity = models.PositiveIntegerField(
+        default=1, validators=[MinValueValidator(1)]
+    )
 
     class Meta:
         verbose_name: ClassVar[str] = "Mix Komponente"
@@ -117,7 +143,9 @@ class ArticleMixComponent(models.Model):
 
 class EndingCategory(models.Model):
     id: int
-    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="suffix_rules")
+    category = models.ForeignKey(
+        Category, on_delete=models.CASCADE, related_name="suffix_rules"
+    )
     suffix = models.CharField(max_length=20, unique=True)
     price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     csv_multiplier = models.PositiveIntegerField(default=1)
@@ -135,9 +163,13 @@ class EndingCategory(models.Model):
 
 class EndingComponent(models.Model):
     id: int
-    ending = models.ForeignKey(EndingCategory, on_delete=models.CASCADE, related_name="components")
+    ending = models.ForeignKey(
+        EndingCategory, on_delete=models.CASCADE, related_name="components"
+    )
     component_sku = models.CharField(max_length=64)
-    component_quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
+    component_quantity = models.PositiveIntegerField(
+        default=1, validators=[MinValueValidator(1)]
+    )
 
     class Meta:
         verbose_name: ClassVar[str] = "Suffix Komponente"
@@ -180,7 +212,9 @@ class Order(TimestampedModel):
     customer_name = models.CharField(max_length=120)
     customer_address = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="offen")
-    marketplace = models.CharField(max_length=30, choices=MARKETPLACE_CHOICES, default="unbekannt")
+    marketplace = models.CharField(
+        max_length=30, choices=MARKETPLACE_CHOICES, default="unbekannt"
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -191,7 +225,9 @@ class Order(TimestampedModel):
     order_number = models.CharField(max_length=100, blank=True, db_index=True)
     order_quantity = models.PositiveIntegerField(default=0)
     external_order_date = models.DateTimeField(null=True, blank=True, db_index=True)
-    external_total_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    external_total_price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
 
     class Meta(TimestampedModel.Meta):
         ordering: ClassVar[list[str]] = ["-created_at"]
@@ -201,7 +237,9 @@ class Order(TimestampedModel):
     @property
     def total_price(self) -> Decimal:
         items = list(self.items.all())
-        if len({i.currency for i in items}) == 1 and all(i.net is not None for i in items):
+        if len({i.currency for i in items}) == 1 and all(
+            i.net is not None for i in items
+        ):
             return sum(i.net for i in items)
         return None
 
@@ -214,12 +252,16 @@ class OrderItem(models.Model):
     id: int
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     order_id: int
-    article = models.ForeignKey(Article, on_delete=models.PROTECT, null=True, blank=True)
+    article = models.ForeignKey(
+        Article, on_delete=models.PROTECT, null=True, blank=True
+    )
     sku = models.CharField("Verkaufs-SKU", max_length=128, blank=True, db_index=True)
     description = models.TextField("Beschreibung", blank=True)
     quantity = models.IntegerField("Pakete", default=1)
     returned = models.PositiveIntegerField("Zurück im Lager (Pakete)", default=0)
-    unit_price = models.DecimalField("Netto je Paket", max_digits=20, decimal_places=6, null=True, blank=True)
+    unit_price = models.DecimalField(
+        "Netto je Paket", max_digits=20, decimal_places=6, null=True, blank=True
+    )
     net = models.DecimalField(max_digits=20, decimal_places=6, null=True)
     tax = models.DecimalField(max_digits=20, decimal_places=6, null=True)
     currency = models.CharField("Währung", max_length=8, blank=True)
@@ -228,7 +270,9 @@ class OrderItem(models.Model):
     issue = models.CharField(max_length=255, blank=True)
     rule = models.CharField(max_length=255, blank=True)
     distribute = models.BooleanField(default=False)
-    run = models.ForeignKey("ImportRun", on_delete=models.PROTECT, null=True, related_name="items")
+    run = models.ForeignKey(
+        "ImportRun", on_delete=models.PROTECT, null=True, related_name="items"
+    )
 
     class Meta:
         verbose_name: ClassVar[str] = "Bestellposition"
@@ -256,17 +300,29 @@ class Movement(TimestampedModel):
         ("Retoure", "Retoure"),
     ]
 
-    article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="movements")
-    location = models.CharField("Lagerort", max_length=80, default="Ungeklärt", db_index=True)
+    article = models.ForeignKey(
+        Article, on_delete=models.PROTECT, related_name="movements"
+    )
+    location = models.CharField(
+        "Lagerort", max_length=80, default="Ungeklärt", db_index=True
+    )
     legacy = models.BooleanField(default=False)
     user = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
-    item = models.ForeignKey(OrderItem, null=True, on_delete=models.PROTECT, related_name="movements")
-    run = models.ForeignKey("ImportRun", null=True, on_delete=models.PROTECT, related_name="movements")
+    item = models.ForeignKey(
+        OrderItem, null=True, on_delete=models.PROTECT, related_name="movements"
+    )
+    run = models.ForeignKey(
+        "ImportRun", null=True, on_delete=models.PROTECT, related_name="movements"
+    )
     quantity = models.IntegerField()
     note = models.CharField(max_length=200, blank=True)
-    movement_type = models.CharField(max_length=20, choices=MOVEMENT_TYPES, default="Wareneingang")
+    movement_type = models.CharField(
+        max_length=20, choices=MOVEMENT_TYPES, default="Wareneingang"
+    )
     invoice_number = models.CharField(max_length=100, blank=True)
-    order = models.ForeignKey(Order, on_delete=models.PROTECT, null=True, blank=True, related_name="movements")
+    order = models.ForeignKey(
+        Order, on_delete=models.PROTECT, null=True, blank=True, related_name="movements"
+    )
     order_id: int | None
 
     class Meta(TimestampedModel.Meta):
@@ -280,8 +336,14 @@ class Movement(TimestampedModel):
 
 class Message(TimestampedModel):
     id: int
-    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_messages")
-    receiver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_messages")
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_messages"
+    )
+    receiver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_messages",
+    )
     content = models.TextField(max_length=500)
 
     class Meta(TimestampedModel.Meta):
@@ -295,7 +357,12 @@ class Message(TimestampedModel):
 
 class ActivityLog(TimestampedModel):
     id: int
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="activity_logs", null=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="activity_logs",
+        null=True,
+    )
     action = models.CharField(max_length=255)
 
     class Meta(TimestampedModel.Meta):
@@ -309,16 +376,30 @@ class ActivityLog(TimestampedModel):
 
 class Variant(models.Model):
     sku = models.CharField("Verkaufs-SKU", max_length=128, unique=True)
-    article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="variants", verbose_name="Zielartikel / Mix")
-    multiplier = models.PositiveIntegerField("Faktor", default=1, validators=[MinValueValidator(1)])
-    distribute = models.BooleanField("Mixumsatz proportional zur Stückzahl verteilen", default=False)
+    article = models.ForeignKey(
+        Article,
+        on_delete=models.PROTECT,
+        related_name="variants",
+        verbose_name="Zielartikel / Mix",
+    )
+    multiplier = models.PositiveIntegerField(
+        "Faktor", default=1, validators=[MinValueValidator(1)]
+    )
+    distribute = models.BooleanField(
+        "Mixumsatz proportional zur Stückzahl verteilen", default=False
+    )
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(multiplier__gt=0), name="variant_positive")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(multiplier__gt=0), name="variant_positive"
+            )
+        ]
 
 
 class Allocation(models.Model):
     """Frozen bill of materials, including unit cost at resolution time."""
+
     item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="parts")
     article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="sales")
     units = models.PositiveIntegerField()
@@ -329,17 +410,23 @@ class Allocation(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["item", "article"], name="one_part"),
-            models.CheckConstraint(condition=models.Q(units__gt=0), name="units_positive"),
+            models.CheckConstraint(
+                condition=models.Q(units__gt=0), name="units_positive"
+            ),
         ]
 
 
 class Balance(models.Model):
-    article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="balances")
+    article = models.ForeignKey(
+        Article, on_delete=models.PROTECT, related_name="balances"
+    )
     location = models.CharField(max_length=80, db_index=True)
     quantity = models.IntegerField(default=0)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["article", "location"], name="one_balance")]
+        constraints = [
+            models.UniqueConstraint(fields=["article", "location"], name="one_balance")
+        ]
         ordering = ["location"]
 
 
@@ -347,12 +434,16 @@ class Stocktake(TimestampedModel):
     user = models.ForeignKey(User, on_delete=models.PROTECT)
     date = models.DateField(default=timezone.localdate)
     completed = models.DateTimeField(null=True)
-    confirmed_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
+    confirmed_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
     scope = models.CharField(max_length=200)
 
 
 class Count(models.Model):
-    stocktake = models.ForeignKey(Stocktake, on_delete=models.CASCADE, related_name="lines")
+    stocktake = models.ForeignKey(
+        Stocktake, on_delete=models.CASCADE, related_name="lines"
+    )
     balance = models.ForeignKey(Balance, on_delete=models.PROTECT)
     expected = models.IntegerField()
     actual = models.PositiveIntegerField(null=True)
@@ -380,5 +471,7 @@ class ImportRun(TimestampedModel):
 class OrderEvent(TimestampedModel):
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="events")
     user = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
-    run = models.ForeignKey(ImportRun, on_delete=models.PROTECT, null=True, related_name="events")
+    run = models.ForeignKey(
+        ImportRun, on_delete=models.PROTECT, null=True, related_name="events"
+    )
     action = models.TextField()
