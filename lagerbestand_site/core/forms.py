@@ -77,7 +77,7 @@ class ArticleForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = models.Article
         fields = [
-            'name', 'sku', 'category', 'stock', 'minimum_stock',
+            'name', 'sku', 'category', 'minimum_stock',
             'price', 'location_primary', 'location_secondary', 'image'
         ]
 
