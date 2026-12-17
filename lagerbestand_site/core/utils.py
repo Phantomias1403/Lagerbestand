@@ -68,7 +68,7 @@ password_reset_token_generator = TokenGenerator()
 
 
 def user_management_enabled() -> bool:
-    return getattr(settings, 'ENABLE_USER_MANAGEMENT', False)
+    return True
 
 
 DEFAULT_MIN_STOCK = {
@@ -249,120 +249,6 @@ def apply_category_defaults(category: models.Category) -> int:
 
 
 
-def import_articles(rows: Iterable[dict[str, str]]) -> tuple[int, int]:
-    categories = list(models.Category.objects.all())
-    category_cache: dict[str, models.Category] = {c.name: c for c in categories}
-    prefix_cache: dict[str, models.Category] = {
-        c.prefix: c for c in categories if c.prefix
-    }
-    blank_prefix_category = next((c for c in categories if not (c.prefix or '').strip()), None)
-    created = 0
-    updated = 0
-
-    def resolve_category(category_name: str, sku: str) -> models.Category:
-        nonlocal blank_prefix_category
-
-        existing_by_name = category_cache.get(category_name)
-        if existing_by_name:
-            return existing_by_name
-
-        for prefix, cached_category in prefix_cache.items():
-            if sku.startswith(prefix):
-                category_cache[category_name] = cached_category
-                return cached_category
-
-        if blank_prefix_category:
-            category_cache[category_name] = blank_prefix_category
-            return blank_prefix_category
-
-        try:
-            category = models.Category.objects.create(name=category_name)
-        except IntegrityError:
-            category = models.Category.objects.filter(name=category_name).first()
-            if not category:
-                category = blank_prefix_category or models.Category.objects.order_by('id').first()
-            if not category:
-                raise
-
-        category_cache[category_name] = category
-        if category.prefix:
-            prefix_cache[category.prefix] = category
-        elif blank_prefix_category is None:
-            blank_prefix_category = category
-        return category
-
-    for raw_row in rows:
-        row = normalise_import_row(raw_row)
-        sku = (row.get('sku') or '').strip()
-        if not sku:
-            continue
-        name = (row.get('name') or '').strip()
-        category_name = (row.get('category') or '').strip()
-
-        category = None
-        if category_name:
-            category = resolve_category(category_name, sku)
-
-        if category is None:
-            for prefix, cached_category in prefix_cache.items():
-                if sku.startswith(prefix):
-                    category = cached_category
-                    break
-
-        if category is None:
-            default_name = 'Sticker'
-            category = resolve_category(default_name, sku)
-
-        article = models.Article.objects.filter(sku__iexact=sku).first()
-        if article is None:
-            article = models.Article.objects.create(
-                sku=sku,
-                name=name or sku,
-                category=category,
-            )
-            created += 1
-        else:
-            if article.sku != sku:
-                article.sku = sku
-            updated += 1
-        article.name = name or article.name
-        article.category = category
-        try:
-            article.stock = int(row.get('stock') or 0)
-        except (TypeError, ValueError):
-            article.stock = 0
-        try:
-            article.minimum_stock = int(row.get('minimum_stock') or get_default_minimum_stock(category))
-        except (TypeError, ValueError):
-            article.minimum_stock = get_default_minimum_stock(category)
-        article.location_primary = (row.get('location_primary') or '').strip()
-        article.location_secondary = (row.get('location_secondary') or '').strip()
-        price_raw = (row.get('price') or '')
-        if isinstance(price_raw, str):
-            price_clean = price_raw.replace('€', '').replace('EUR', '').strip()
-            price_clean = price_clean.replace(',', '.').replace(' ', '')
-        else:
-            price_clean = ''
-        if price_clean:
-            try:
-                article.price = float(price_clean)
-            except ValueError:
-                pass
-        else:
-            price = price_from_suffix(sku, category)
-            if price is None:
-                price = price_from_sku(sku)
-            if price is None:
-                price = get_default_price(category)
-            article.price = price or 0
-        article.save()
-
-    return created, updated
-
-
-def generate_password_reset_link(request, user: models.User) -> str:
-    token = password_reset_token_generator.make_token(user)
-    uid = user.pk
-    return request.build_absolute_uri(
-        reverse('password_reset_confirm_custom', args=[uid, token])
-    )
+def import_articles(rows):
+    from .csvio import import_articles as apply
+    return apply(rows)
