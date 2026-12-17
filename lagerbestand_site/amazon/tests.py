@@ -26,8 +26,8 @@ class AmazonSpApiConnectionTestCase(TestCase):
         order_payload = [{'AmazonOrderId': 'ABC123'}]
         order_response.json.return_value = {'payload': {'Orders': order_payload}}
 
-        with mock.patch('lagerbestand_site.amazon.sp_api.requests.post', return_value=token_response) as mocked_post, \
-             mock.patch('lagerbestand_site.amazon.sp_api.requests.request', return_value=order_response) as mocked_request:
+        with mock.patch('amazon.sp_api.requests.post', return_value=token_response) as mocked_post, \
+             mock.patch('amazon.sp_api.requests.request', return_value=order_response) as mocked_request:
             client = SellingPartnerClient(self.credentials)
             since = dt.datetime.utcnow() - dt.timedelta(hours=1)
             orders = list(client.list_orders('TEST_MARKETPLACE', since))

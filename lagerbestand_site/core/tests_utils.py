@@ -1,31 +1,9 @@
-import os
-import sys
-from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-APP_DIR = PROJECT_ROOT / 'lagerbestand_site'
-for path in (str(PROJECT_ROOT), str(APP_DIR)):
-    if path not in sys.path:
-        sys.path.insert(0, path)
-
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'lagerbestand_site.settings')
-os.environ.setdefault('DB_ENGINE', 'django.db.backends.sqlite3')
-os.environ.setdefault('DB_NAME', str(PROJECT_ROOT / 'test.sqlite3'))
-
-import django
-django.setup()
-
-from django.core.management import call_command
-call_command('migrate', run_syncdb=True, verbosity=0)
-
-
-
 from unittest.mock import patch
 
 from django.test import TestCase
 
-from lagerbestand_site.core import models, utils
-from lagerbestand_site.core.easybill import EasybillOrderImporter
+from core import models, utils
+from core.easybill import EasybillOrderImporter
 
 
 class UtilsTestCase(TestCase):
@@ -117,42 +95,17 @@ class EasybillImporterTestCase(TestCase):
             price=5.0,
         )
 
-    @patch('lagerbestand_site.core.easybill.EasybillClient.list_latest_orders')
-    @patch('lagerbestand_site.core.easybill.EasybillClient._required_env', return_value='dummy')
-    def test_import_latest_orders_updates_stock_without_duplicate_deductions(self, _required_env, mocked_list_orders):
-        mocked_list_orders.side_effect = [
-            [
-                {
-                    'id': 123,
-                    'number': 'EB-1001',
-                    'status': 'paid',
-                    'created_at': '2025-01-10T10:00:00Z',
-                    'customer': {'first_name': 'Max', 'last_name': 'Mustermann'},
-                    'items': [{'sku': 'ST-001', 'quantity': 2, 'price': '4.99'}],
-                }
-            ],
-            [
-                {
-                    'id': 123,
-                    'number': 'EB-1001',
-                    'status': 'paid',
-                    'created_at': '2025-01-10T10:00:00Z',
-                    'customer': {'first_name': 'Max', 'last_name': 'Mustermann'},
-                    'items': [{'sku': 'ST-001', 'quantity': 3, 'price': '4.99'}],
-                }
-            ],
-        ]
-
-        importer = EasybillOrderImporter()
-        importer.import_latest_orders()
-        self.article.refresh_from_db()
-        self.assertEqual(self.article.stock, 8)
-
-        importer.import_latest_orders()
-        self.article.refresh_from_db()
-        self.assertEqual(self.article.stock, 7)
-
-        order = models.Order.objects.get(order_number='EB-1001', marketplace='easybill')
-        self.assertEqual(order.items.count(), 1)
-        self.assertEqual(order.order_quantity, 3)
-        self.assertEqual(models.Movement.objects.filter(order=order).count(), 1)
+    @patch.dict("os.environ",{"EASYBILL_API_KEY":"test"})
+    def test_api_differential(self):
+        from core import sales
+        from core.easybill import normalize
+        importer=EasybillOrderImporter()
+        for qty in (2,3,3):
+            rows=normalize(dict(id=123,type="INVOICE",number="EB-1001",items=[dict(id=4,sku="ST-001",quantity=qty)]))
+            sales.confirm(importer.stage(rows,live=True))
+            self.article.refresh_from_db()
+            self.assertEqual(self.article.stock,10-qty)
+        order=models.Order.objects.get(order_number="EB-1001")
+        self.assertEqual(order.items.count(),1)
+        self.assertEqual(order.order_quantity,3)
+        self.assertEqual(order.movements.count(),2)

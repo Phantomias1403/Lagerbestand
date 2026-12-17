@@ -61,9 +61,9 @@ class EasybillOrderImporterTestCase(TestCase):
         )
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
-    def test_import_order_creates_items_and_adjusts_stock_by_sku(self):
+    def test_import_order_creates_items_and_defaults_to_analysis(self):
         payload = {
-            'order_number': 'EB-1001',
+            'type': 'INVOICE', 'number': 'EB-1001',
             'status': 'paid',
             'created_at': '2026-03-17T10:30:00Z',
             'document_date': '2026-03-16T08:15:00Z',
@@ -91,24 +91,25 @@ class EasybillOrderImporterTestCase(TestCase):
             created = importer.import_order('EB-1001')
 
         self.assertTrue(created)
-        order = models.Order.objects.get(order_number='EB-1001', marketplace='easybill')
+        order = models.Order.objects.get(order_number='EB-1001', marketplace='unbekannt')
         item = order.items.get()
         self.article.refresh_from_db()
 
-        self.assertEqual(order.customer_name, 'Max Mustermann')
-        self.assertEqual(order.external_total_price, Decimal('10.50'))
-        self.assertEqual(order.external_order_date.isoformat(), '2026-03-16T08:15:00+00:00')
+        self.assertEqual(order.customer_name, '')
+        self.assertIsNone(order.external_total_price)
+        from django.utils.timezone import localdate
+        self.assertEqual(str(localdate(order.external_order_date)), '2026-03-16')
         self.assertEqual(order.order_quantity, 3)
         self.assertEqual(item.article, self.article)
         self.assertEqual(item.quantity, 3)
-        self.assertEqual(self.article.stock, 7)
-        self.assertTrue(models.Movement.objects.filter(order=order, article=self.article, quantity=-3).exists())
+        self.assertEqual(self.article.stock, 10)
+        self.assertFalse(models.Movement.objects.filter(order=order, article=self.article, quantity=-3).exists())
 
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
-    def test_import_order_skips_item_when_sku_missing(self):
+    def test_import_order_retains_item_when_sku_missing(self):
         payload = {
-            'order_number': 'EB-1002',
+            'type': 'INVOICE', 'number': 'EB-1002',
             'status': 'paid',
             'created_at': '2026-03-18T10:30:00Z',
             'total_price': '3.50',
@@ -123,19 +124,19 @@ class EasybillOrderImporterTestCase(TestCase):
             created = importer.import_order('EB-1002')
 
         self.assertTrue(created)
-        order = models.Order.objects.get(order_number='EB-1002', marketplace='easybill')
-        self.assertEqual(order.items.count(), 0)
-        self.assertEqual(order.order_quantity, 0)
-        self.assertEqual(order.external_total_price, Decimal('3.50'))
+        order = models.Order.objects.get(order_number='EB-1002', marketplace='unbekannt')
+        self.assertEqual(order.items.count(), 1)
+        self.assertTrue(order.issue)
+        self.assertIsNone(order.external_total_price)
         self.assertEqual(
             models.Movement.objects.filter(order=order).count(),
             0,
         )
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
-    def test_import_order_creates_article_when_missing_and_uses_imported_sku(self):
+    def test_import_order_flags_article_when_missing_and_uses_imported_sku(self):
         payload = {
-            'order_number': 'EB-1003',
+            'type': 'INVOICE', 'number': 'EB-1003',
             'status': 'paid',
             'customer': {'name': 'SKU Test'},
             'items': [
@@ -153,16 +154,16 @@ class EasybillOrderImporterTestCase(TestCase):
             created = importer.import_order('EB-1003')
 
         self.assertTrue(created)
-        order = models.Order.objects.get(order_number='EB-1003', marketplace='easybill')
+        order = models.Order.objects.get(order_number='EB-1003', marketplace='unbekannt')
         item = order.items.get()
-        self.assertEqual(item.article.sku, 'SKU-NEW-001')
-        self.assertEqual(item.article.name, 'Neuer Artikel')
-        self.assertEqual(item.article.category.name, 'Sticker')
+        self.assertEqual(item.sku, 'SKU-NEW-001')
+        self.assertEqual(item.description, 'Neuer Artikel')
+        self.assertIsNone(item.article)
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
-    def test_import_order_uses_shipping_name_for_customer_name(self):
+    def test_import_order_omits_unneeded_customer_data(self):
         payload = {
-            'order_number': 'EB-1004',
+            'type': 'INVOICE', 'number': 'EB-1004',
             'status': 'paid',
             'customer': {'email': 'kunde@example.com'},
             'shipping_address': {
@@ -178,8 +179,8 @@ class EasybillOrderImporterTestCase(TestCase):
         with mock.patch.object(importer.client, 'get_document', return_value=payload):
             importer.import_order('EB-1004')
 
-        order = models.Order.objects.get(order_number='EB-1004', marketplace='easybill')
-        self.assertEqual(order.customer_name, 'Lisa Muster')
+        order = models.Order.objects.get(order_number='EB-1004', marketplace='unbekannt')
+        self.assertEqual(order.customer_name, '')
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
     def test_import_latest_orders_fetches_document_details_before_syncing(self):
@@ -188,7 +189,7 @@ class EasybillOrderImporterTestCase(TestCase):
             importer.client,
             'get_document',
             return_value={
-                'order_number': 'EB-1001',
+                'type': 'INVOICE', 'number': 'EB-1001',
                 'status': 'paid',
                 'customer': {'name': 'Max Mustermann'},
                 'items': [{'number': 'ST-001', 'quantity': 1, 'unit_price_net': '3.50'}],
@@ -222,14 +223,14 @@ class EasybillOrderImporterTestCase(TestCase):
             'get_document',
             side_effect=[
                 {
-                    'order_number': 'EB-OLD',
+                    'type': 'INVOICE', 'number': 'EB-OLD',
                     'status': 'paid',
                     'document_date': '2026-02-28T10:00:00Z',
                     'customer': {'name': 'Alt'},
                     'items': [{'number': 'ST-001', 'quantity': 1, 'unit_price_net': '3.50'}],
                 },
                 {
-                    'order_number': 'EB-NEW',
+                    'type': 'INVOICE', 'number': 'EB-NEW',
                     'status': 'paid',
                     'document_date': '2026-03-02T10:00:00Z',
                     'customer': {'name': 'Neu'},
@@ -240,8 +241,8 @@ class EasybillOrderImporterTestCase(TestCase):
             created, updated = importer.import_latest_orders(updated_at_from='2026-03-01')
 
         self.assertEqual((created, updated), (1, 0))
-        self.assertFalse(models.Order.objects.filter(order_number='EB-OLD', marketplace='easybill').exists())
-        self.assertTrue(models.Order.objects.filter(order_number='EB-NEW', marketplace='easybill').exists())
+        self.assertFalse(models.Order.objects.filter(order_number='EB-OLD', marketplace='unbekannt').exists())
+        self.assertTrue(models.Order.objects.filter(order_number='EB-NEW', marketplace='unbekannt').exists())
 
     @mock.patch.dict('os.environ', {'EASYBILL_API_KEY': 'test-key'}, clear=True)
     def test_import_latest_orders_reports_progress_for_each_imported_order(self):
@@ -253,13 +254,13 @@ class EasybillOrderImporterTestCase(TestCase):
             'get_document',
             side_effect=[
                 {
-                    'order_number': 'EB-1001',
+                    'type': 'INVOICE', 'number': 'EB-1001',
                     'status': 'paid',
                     'customer': {'name': 'Erster'},
                     'items': [{'number': 'ST-001', 'quantity': 1, 'unit_price_net': '3.50'}],
                 },
                 {
-                    'order_number': 'EB-1002',
+                    'type': 'INVOICE', 'number': 'EB-1002',
                     'status': 'paid',
                     'customer': {'name': 'Zweiter'},
                     'items': [{'number': 'ST-001', 'quantity': 1, 'unit_price_net': '3.50'}],

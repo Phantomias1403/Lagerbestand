@@ -271,7 +271,7 @@ def sync(order, user=None, *, refresh=False, run=None, reason="Bestellung"):
     entries, changes, issues = [], [], []
     for item in order.items.select_related("article").prefetch_related("parts"):
         parts = list(item.parts.all())
-        if item.kind == "Ware" and (refresh or not parts):
+        if item.kind == "Ware" and (refresh or (not parts and not item.issue)):
             catalog = catalog or Catalog()
             item.sku = item.sku or (item.article.sku if item.article else "")
             try:
