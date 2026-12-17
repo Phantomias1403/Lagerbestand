@@ -1,30 +1,8 @@
-{% extends 'core/base.html' %}
-{% block title %}Bestellung{% endblock %}
-{% block content %}
-<h1>{% if order %}Bestellung bearbeiten{% else %}Bestellung anlegen{% endif %}</h1>
-<form method="post">
-    {% csrf_token %}
-    <div class="card mb-3">
-        <div class="card-body">
-            {{ form.as_p }}
-        </div>
-    </div>
-    <div class="card">
-        <div class="card-header">Positionen</div>
-        <div class="card-body">
-            {{ formset.management_form }}
-            {% for form in formset %}
-                <div class="row g-3 align-items-end mb-2">
-                    {% for field in form.visible_fields %}
-                        <div class="col">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
-                    {% endfor %}
-                    {% if form.can_delete %}
-                        <div class="col-auto">{{ form.DELETE }} <span>Löschen</span></div>
-                    {% endif %}
-                </div>
-            {% endfor %}
-        </div>
-    </div>
-    <button class="btn btn-primary mt-3">Speichern</button>
-</form>
-{% endblock %}
+{% extends 'core/base.html' %}{% block content %}<h1>Bestellung {% if order.pk %}bearbeiten{% else %}anlegen{% endif %}</h1>
+<p>Offene und bezahlte manuelle Bestellungen buchen sofort. Versand und Abschluss halten den Abgang. Nur physische Rückläufe als Retoure eintragen.</p>
+<form method="post" data-ask="Änderungen samt Bestandsdifferenz speichern?">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ order.updated_at.isoformat }}">
+<section><div class="fields">{{ form.as_p }}</div></section>
+<h2>Positionen</h2>{{ formset.management_form }}{{ formset.non_form_errors }}
+{% for f in formset %}<section><div class="fields">{{ f.as_p }}</div></section>{% endfor %}
+<button>Speichern</button></form>{% endblock %}

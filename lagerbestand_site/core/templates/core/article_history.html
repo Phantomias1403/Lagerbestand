@@ -1,33 +1,21 @@
-{% extends 'core/base.html' %}
-{% block title %}{{ article.sku }}{% endblock %}
-{% block content %}
-<h1>{{ article.name }} ({{ article.sku }})</h1>
-<p>Kategorie: {{ article.category.name }} | Bestand: {{ article.stock }}</p>
-<a class="btn btn-primary mb-3" href="{% url 'movement_create' article.pk %}">Bewegung erfassen</a>
-<div class="table-responsive">
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>Datum</th>
-                <th>Typ</th>
-                <th>Menge</th>
-                <th>Notiz</th>
-                <th>Rechnung</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for movement in article.movements.all %}
-            <tr>
-                <td>{{ movement.created_at|date:"d.m.Y H:i" }}</td>
-                <td>{{ movement.movement_type }}</td>
-                <td>{{ movement.quantity }}</td>
-                <td>{{ movement.note }}</td>
-                <td>{{ movement.invoice_number }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="5" class="text-center">Keine Bewegungen vorhanden.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
+{% extends 'core/base.html' %}{% block content %}
+<p><a href="/articles/">← Artikel</a> / {{ article.category }} · {{ article.brand }}</p>
+<div class="bar"><h1>{{ article.sku }} · {{ article.name }}</h1><div>
+{% if perms.core.change_article and perms.core.view_finance %}<a class="btn subtle" href="edit/">Bearbeiten</a>{% endif %}
+{% if perms.core.add_movement and article.active %}<a class="btn" href="movement/">Bestand buchen</a>{% endif %}</div></div>
+<div class="metrics"><div><small>Physischer Bestand</small><strong>{{ article.stock }} {{ article.unit }}</strong></div><div><small>Mindestbestand</small><strong>{{ article.minimum_stock }}</strong></div><div><small>Journal ab Übernahme</small><strong>{{ total }}</strong>{% if total != article.stock %}<span class="bad">Differenz prüfen</span>{% endif %}</div></div>
+<div class="grid"><section><h2>Lagerorte</h2><p>Hauptlager <b>{{ article.location_primary|default:"–" }}</b> · Nebenlager <b>{{ article.location_secondary|default:"–" }}</b></p>
+{% for b in article.balances.all %}<div class="bar"><span>{{ b.location }}</span><strong {% if b.quantity < 0 %}class="bad"{% endif %}>{{ b.quantity }} {{ article.unit }}</strong></div>{% empty %}Noch keine Mengen gebucht.{% endfor %}</section>
+<section><h2>Varianten & Stückliste</h2>
+{% for v in article.variants.all %}<p>{{ v.sku }} · × {{ v.multiplier }}</p>{% endfor %}
+{% for p in article.mix_components.all %}<p>{{ p.component_quantity }} × {{ p.component_sku }}</p>{% endfor %}
+{% for e in suffixes %}<p>Endung {{ e.suffix }} · × {{ e.csv_multiplier }} {% if e.components.all %} (Stückliste hat Vorrang){% endif %}</p>{% endfor %}
+{% if perms.core.manage_rules %}<a href="/rules/?mix={{ article.sku|urlencode }}">Regeln bearbeiten</a>{% endif %}</section></div>
+{% if article.image %}<img width="120" referrerpolicy="no-referrer" src="{{ article.image }}" alt="{{ article.name }}">{% endif %}
+{% if perms.core.view_finance %}<section><h2>Netto je {{ article.unit }}</h2>
+<p>EK {{ article.cost|default_if_none:"unbekannt" }} · Stamm-VK {{ article.sale_price|default_if_none:"unbekannt" }} EUR</p>
+{% for currency,p in prices.items %}<p>{{ currency }} · Zuletzt {{ p.last|default_if_none:"ohne Datum" }} · Gewichteter Durchschnitt {{ p.average|floatformat:6 }}</p>{% endfor %}
+<details><summary>Letzte Verkäufe</summary>{% for s in sales %}<p><a href="/orders/{{ s.item.order_id }}/">{{ s.item.order.order_number|default:s.item.order_id }}</a> · {{ s.item.order.external_order_date|date:"d.m.Y"|default:"ohne Datum" }} · {{ s.item.sku }} · {{ s.item.quantity }} × {{ s.units }} · {{ s.item.order.status }}</p>{% empty %}Keine Verkäufe{% endfor %}</details></section>{% endif %}
+<h2>Bewegungen</h2>{% include 'core/entries.html' with entries=page_obj %}
+{% if perms.core.change_article and article.active %}<form method="post" action="delete/" data-ask="Artikel archivieren?">{% csrf_token %}<button class="subtle">Archivieren</button></form>{% endif %}
 {% endblock %}

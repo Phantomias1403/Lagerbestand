@@ -1,0 +1,2 @@
+<select name="marketplace" data-value="{{ request.GET.marketplace }}" aria-label="Kanal"><option value="">Alle Kanäle</option>{% for k,v in channels_list %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+<label>Von<input type="date" name="start" value="{{ request.GET.start }}"></label><label>Bis<input type="date" name="end" value="{{ request.GET.end }}"></label>
