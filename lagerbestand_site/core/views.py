@@ -1,31 +1,21 @@
 from __future__ import annotations
 
-
 from django import forms as django_forms
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout, get_user_model
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.db import transaction
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
-from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.generic import ListView, TemplateView
-from django.views.generic.edit import FormView
 from django.views.generic.base import RedirectView
-from django.db import transaction
-from django.db.models import Q
-
+from django.views.generic.edit import FormView
 
 from . import forms, models, utils
 
 User = get_user_model()
-
-
-def login_optional(view_func):
-    if utils.user_management_enabled():
-        return login_required(view_func)
-    return view_func
 
 
 def log_activity(request: HttpRequest, action: str) -> None:
@@ -33,22 +23,8 @@ def log_activity(request: HttpRequest, action: str) -> None:
         models.ActivityLog.objects.create(user=request.user, action=action)
 
 
-class OptionalLoginRequiredMixin(View):
-    """Mixin that only requires login when user management is enabled."""
-
-    @method_decorator(login_optional)
-    def dispatch(self, request, *args, **kwargs):
-        return super().dispatch(request, *args, **kwargs)
-
-
 class ProfileSelectView(TemplateView):
     template_name = "core/profile_select.html"
-
-    @method_decorator(login_optional)
-    def dispatch(self, request, *args, **kwargs):
-        if not utils.user_management_enabled():
-            return redirect("dashboard")
-        return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -59,11 +35,6 @@ class ProfileSelectView(TemplateView):
 class LoginView(FormView):
     form_class = forms.LoginForm
     template_name = "core/login.html"
-
-    def dispatch(self, request: HttpRequest, *args, **kwargs):
-        if not utils.user_management_enabled():
-            return redirect("dashboard")
-        return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
         user = authenticate(
@@ -92,12 +63,6 @@ class ProfileView(FormView):
     template_name = "core/profile.html"
     form_class = forms.ProfileForm
 
-    @method_decorator(login_optional)
-    def dispatch(self, request, *args, **kwargs):
-        if not utils.user_management_enabled():
-            return redirect("dashboard")
-        return super().dispatch(request, *args, **kwargs)
-
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["instance"] = self.request.user
@@ -110,7 +75,7 @@ class ProfileView(FormView):
         return redirect("profile")
 
 
-class CategorySettingsView(OptionalLoginRequiredMixin, View):
+class CategorySettingsView(View):
     template_name = "core/settings_categories.html"
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -139,6 +104,9 @@ class CategorySettingsView(OptionalLoginRequiredMixin, View):
                 )
             else:
                 updated = utils.apply_category_defaults(instance)
+                log_activity(
+                    request, f"Kategorie #{instance.pk} auf {updated} Artikel angewandt"
+                )
                 if updated:
                     messages.success(request, f"{updated} Artikel aktualisiert.")
                 else:
@@ -147,7 +115,8 @@ class CategorySettingsView(OptionalLoginRequiredMixin, View):
 
         form = forms.CategoryForm(request.POST, instance=instance)
         if form.is_valid():
-            form.save()
+            category = form.save()
+            log_activity(request, f"Kategorie #{category.pk} gespeichert")
             messages.success(request, "Kategorie gespeichert")
             return redirect("settings_categories")
         categories = models.Category.objects.all()
@@ -156,7 +125,7 @@ class CategorySettingsView(OptionalLoginRequiredMixin, View):
         )
 
 
-class EndingSettingsView(OptionalLoginRequiredMixin, View):
+class EndingSettingsView(View):
     template_name = "core/settings_endings.html"
 
     def dispatch(self, request, *args, **kwargs):
@@ -188,6 +157,7 @@ class EndingSettingsView(OptionalLoginRequiredMixin, View):
             ending = form.save()
             formset.instance = ending
             formset.save()
+            log_activity(request, f"Suffix {ending.suffix} gespeichert")
             messages.success(request, "Suffix gespeichert")
             return redirect("settings_endings")
         endings = models.EndingCategory.objects.select_related("category").all()
@@ -203,7 +173,7 @@ class EndingSettingsView(OptionalLoginRequiredMixin, View):
         )
 
 
-class MessageListView(OptionalLoginRequiredMixin, ListView):
+class MessageListView(ListView):
     model = models.Message
     paginate_by = 50
     template_name = "core/messages.html"
@@ -217,7 +187,7 @@ class MessageListView(OptionalLoginRequiredMixin, ListView):
         return qs.none()
 
 
-class MessageCreateView(OptionalLoginRequiredMixin, FormView):
+class MessageCreateView(FormView):
     template_name = "core/message_form.html"
     form_class = forms.MessageForm
 
@@ -241,7 +211,7 @@ class MessageCreateView(OptionalLoginRequiredMixin, FormView):
         return redirect("messages")
 
 
-class ActivityLogListView(OptionalLoginRequiredMixin, ListView):
+class ActivityLogListView(ListView):
     model = models.ActivityLog
     template_name = "core/activity_logs.html"
     paginate_by = 50
@@ -250,7 +220,7 @@ class ActivityLogListView(OptionalLoginRequiredMixin, ListView):
         return models.ActivityLog.objects.select_related("user").order_by("-created_at")
 
 
-class StaticTemplateView(OptionalLoginRequiredMixin, TemplateView):
+class StaticTemplateView(TemplateView):
     template_name = "core/static_page.html"
 
     def get_template_names(self):

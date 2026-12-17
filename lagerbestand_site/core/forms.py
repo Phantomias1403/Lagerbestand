@@ -67,6 +67,19 @@ class LoginForm(StyledFormMixin, forms.Form):
 
 
 class ProfileForm(StyledFormMixin, forms.ModelForm):
+    def clean_profile_image(self):
+        image = self.cleaned_data.get("profile_image")
+        if (
+            image
+            and hasattr(image, "content_type")
+            and (
+                image.size > 5 * 1024 * 1024
+                or image.content_type not in {"image/jpeg", "image/png", "image/webp"}
+            )
+        ):
+            raise forms.ValidationError("JPEG, PNG oder WebP bis 5 MB wählen.")
+        return image
+
     class Meta:
         model = User
         fields = ["username", "email", "display_name", "gender", "bio", "profile_image"]
@@ -274,10 +287,16 @@ EndingComponentFormSet = inlineformset_factory(
 
 
 class BackupImportForm(StyledFormMixin, forms.Form):
+    def clean(self):
+        data = super().clean()
+        if not data.get("include_orders") and not data.get("include_articles"):
+            raise forms.ValidationError("Artikel oder Bestellungen auswählen.")
+        return data
+
     file = forms.FileField(label="Backup-ZIP-Datei")
     include_articles = forms.BooleanField(required=False, initial=True)
     include_orders = forms.BooleanField(required=False, initial=True)
-    confirm = forms.BooleanField(label='Vorsicherung erstellen und Auswahl einlesen')
+    confirm = forms.BooleanField(label="Vorsicherung erstellen und Auswahl einlesen")
 
 
 class MessageForm(StyledFormMixin, forms.ModelForm):

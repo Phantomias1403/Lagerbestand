@@ -1,12 +1,14 @@
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import models as m, forms, stock
-from .warehouse import page
+from . import forms, stock
+from . import models as m
 from .csvio import day
+from .warehouse import page
 
 CHANNELS = [(k, v) for k, v in m.Order.MARKETPLACE_CHOICES if k != "easybill"]
 
@@ -78,6 +80,8 @@ def edit(req, pk=None):
     if order.void or order.source == "Altbestand":
         messages.error(req, "Dieser Beleg ist für Änderungen gesperrt")
         return redirect("order_detail", pk)
+    if order.source != "Manuell":
+        stock.require(req.user, "manage_imports")
     previous = order.status
     form = forms.OrderForm(req.POST or None, instance=order)
     formset = forms.OrderItemFormSet(req.POST or None, instance=order)
@@ -140,6 +144,36 @@ def action(req, pk):
     if order.source != "Manuell":
         stock.require(req.user, "manage_imports")
     op = req.POST.get("action", "cancel")
+    if op == "clarify":
+        if order.void or order.source != "Easybill":
+            raise PermissionDenied
+        item = get_object_or_404(order.items, pk=req.POST.get("item"))
+        if not item.issue or item.parts.exists():
+            messages.error(req, "Bereits geklärt")
+            return redirect("order_detail", pk)
+        sku = req.POST.get("sku", "").strip()
+        if req.POST.get("exclude"):
+            item.kind = "Nichtlager"
+            item.issue = ""
+        elif item.quantity > 0 and item.kind == "Ware" and sku and len(sku) <= 128:
+            try:
+                stock.Catalog(sku).resolve(sku)
+            except ValueError as exc:
+                messages.error(req, str(exc))
+                return redirect("order_detail", pk)
+            item.sku = sku
+            item.issue = ""
+        else:
+            messages.error(req, "Bekannte SKU oder Nichtlagerposition auswählen")
+            return redirect("order_detail", pk)
+        item.save()
+        stock.sync(
+            order,
+            req.user,
+            reason=f"Position #{item.pk} geklärt · {item.kind} {item.sku}",
+        )
+        stock.audit(req.user, f"Klärung #{item.pk} · {item.kind}")
+        return redirect("order_detail", pk)
     if (
         order.void
         or order.source == "Altbestand"

@@ -1,22 +1,30 @@
 """Isolated subprocess so the forward-only upgrade never rolls back the test DB."""
+
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from unittest import TestCase
 
 
 class UpgradeTest(TestCase):
     def test_existing_database(self):
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([sys.executable,"manage.py","shell","-c",CHECK],
-              cwd=Path(__file__).parents[1]/"lagerbestand_site",
-              env={**os.environ,"ENV":"local","DB_ENGINE":"django.db.backends.sqlite3",
-                   "DB_NAME":str(Path(tmp)/"upgrade.sqlite3")},check=True)
+            subprocess.run(
+                [sys.executable, "manage.py", "shell", "-c", CHECK],
+                cwd=Path(__file__).parents[1] / "lagerbestand_site",
+                env={
+                    **os.environ,
+                    "ENV": "local",
+                    "DB_ENGINE": "django.db.backends.sqlite3",
+                    "DB_NAME": str(Path(tmp) / "upgrade.sqlite3"),
+                },
+                check=True,
+            )
 
 
-CHECK="""
+CHECK = """
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 old=[('core','0004_order_external_easybill_fields')]

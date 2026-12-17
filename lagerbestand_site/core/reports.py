@@ -6,12 +6,13 @@ from decimal import Decimal
 from math import ceil
 
 from django.contrib import messages
-from django.db.models import Q, F, Sum
-from django.shortcuts import render, redirect
+from django.db.models import F, Q, Sum
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from . import models as m, stock
-from .csvio import day, csv_response
+from . import models as m
+from . import stock
+from .csvio import csv_response, day
 from .orders import CHANNELS
 from .warehouse import page
 
@@ -33,7 +34,7 @@ def prices(article):
     for p in qs:
         item = p.item
         parts = item.parts.all()
-        if len(parts) > 1 and not item.distribute:
+        if (len(parts) > 1 or " · Mix" in item.rule) and not item.distribute:
             continue
         price = item.net / (sum(x.units for x in parts) * item.quantity)
         totals = result.setdefault(
@@ -106,9 +107,9 @@ def stats(g):
         )
     )
     grouping = {"week": "%G KW%V", "month": "%Y-%m", "year": "%Y"}.get(
-        g.get("group"), "%Y-%m-%d"
+        g.get("group", "month"), "%Y-%m-%d"
     )
-    missing = 0
+    missing = unknown_currency = 0
     for item in (
         qs.select_related("order")
         .prefetch_related("parts__article")
@@ -143,6 +144,8 @@ def stats(g):
             missing += 1
             if item.currency:
                 revenue[item.currency]["missing"] += 1
+            else:
+                unknown_currency += 1
             continue
         cur = item.currency
         totals = revenue[cur]
@@ -151,7 +154,9 @@ def stats(g):
             totals["tax_missing"] += 1
         else:
             totals["tax"] += item.tax
-        if cur != "EUR" or not parts or any(p.cost is None for p in parts):
+        if item.returned:
+            totals["missing_cost"] += 1
+        elif cur != "EUR" or not parts or any(p.cost is None for p in parts):
             if cur == "EUR" and item.raw.get("cost_confirmed") and not item.returned:
                 totals["cost"] += Decimal(item.raw["cost_confirmed"])
             else:
@@ -165,9 +170,9 @@ def stats(g):
             buckets[cur][sold.strftime(grouping)] += item.net
     series = []
     for cur, t in revenue.items():
-        if not (t["missing"] or t["tax_missing"] or missing):
+        if not (t["missing"] or t["tax_missing"] or unknown_currency):
             t["gross"] = t["net"] + t["tax"]
-        if not (t["missing"] or t["missing_cost"] or missing):
+        if not (t["missing"] or t["missing_cost"] or unknown_currency):
             t["margin"] = t["net"] - t["cost"]
         maximum = max((abs(x) for x in buckets[cur].values()), default=0) or 1
         series.extend(

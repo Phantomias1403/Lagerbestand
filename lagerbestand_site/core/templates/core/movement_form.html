@@ -1,7 +1,7 @@
 {% extends 'core/base.html' %}{% block content %}<h1>Bestand buchen · {{ article.sku }}</h1>
 <p>{{ article.name }} · {{ article.stock }} {{ article.unit }}</p>
 <p>{% for b in article.balances.all %}{{ b.location }} ({{ b.quantity }}) {% endfor %}</p>
-<form class="card" method="post" data-ask="Bestand verbindlich buchen?">{% csrf_token %}
+<form class="card" method="post" data-ask="Bestand verbindlich buchen?">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision }}">
 <div class="fields">{{ form.as_p }}</div>
 <p class="muted">Abgänge und Verluste positiv eingeben. Korrektur und Inventur als vorzeichenbehaftete Differenz. Umbuchungen benötigen ein Ziel.</p>
 <button>Buchung bestätigen</button></form>{% endblock %}

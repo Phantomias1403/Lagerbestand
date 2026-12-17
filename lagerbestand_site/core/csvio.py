@@ -1,14 +1,15 @@
 import csv
 import io
 import re
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpResponse
 
-from . import models as m, stock
+from . import models as m
+from . import stock
 from .utils import normalise_import_header, normalise_import_row
 
 SALES = {
@@ -223,6 +224,8 @@ def import_articles(rows, user=None, run=None, style="auto"):
         else:
             updated += 1
         a.save()
+        if not new and a.stock and not a.balances.exists():
+            stock.lock_balances([a.pk])
         for location in stock.places(a) or {stock.UNKNOWN}:
             m.Balance.objects.get_or_create(article=a, location=location)
         if delta:

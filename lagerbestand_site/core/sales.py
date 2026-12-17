@@ -8,11 +8,12 @@ from datetime import datetime, time
 from decimal import Decimal
 
 from django.db import connection, transaction
-from django.utils import timezone
 from django.db.models import Q
+from django.utils import timezone
 
-from . import models as m, stock
-from .csvio import day, integer, mapped, master_plan, number, import_articles
+from . import models as m
+from . import stock
+from .csvio import day, import_articles, integer, mapped, master_plan, number
 
 
 def fingerprint(data):
@@ -22,8 +23,10 @@ def fingerprint(data):
 
 
 def amount(raw, mode, quantity, units, style):
+    if not mode:
+        return None
     value = number(raw, style)
-    if value is None or not mode:
+    if value is None:
         return None
     if mode == "package":
         value *= quantity
@@ -60,13 +63,16 @@ def line(row, options, catalog):
     if q <= 0 or row.get("type", "").lower() in ("credit", "gutschrift", "credit_note"):
         item.kind = "Gutschrift"
         item.issue = "Gutschrift · Warenrücklauf separat prüfen"
-    elif not candidates and re.search(
+    elif re.search(
         r"^(versand(kosten)?|porto|rabatt|gebühr(en)?|skonto|druckleistung|individueller druck)\b",
         title,
         re.I,
     ):
         item.kind = title.split()[0][:32]
         item.issue = ""
+    elif (row.get("net") or "").startswith("-"):
+        item.kind = "Gutschrift"
+        item.issue = "Negativer Wert · Warenrücklauf prüfen"
     elif len(candidates) == 1:
         item.sku, result = next(iter(candidates.items()))
         item.article, item.rule, item.distribute = (
@@ -85,6 +91,9 @@ def line(row, options, catalog):
         raise ValueError("Physische Menge zu groß")
     item.net = amount(row.get("net"), options.get("net"), q, units, style)
     item.tax = amount(row.get("tax"), options.get("tax"), q, units, style)
+    if item.kind == "Gutschrift" and item.net is not None and item.net > 0:
+        item.issue = "Gutschrift · Vorzeichen prüfen"
+        item.net = item.tax = None
     if item.net is not None and q:
         item.unit_price = (item.net / q).quantize(Decimal("0.000001"))
     for name in ("cost", "profit"):
@@ -187,6 +196,10 @@ def match(old, order, lines):
         if not found or found.pk in used:
             return "Positionsidentität oder Werte prüfen"
         used.add(found.pk)
+        if (
+            found.kind != item.kind or (found.issue and not item.issue)
+        ) and found.kind != "Nichtlager":
+            return "Geänderte Zuordnung · am Beleg klären"
         if found.sku != item.sku or (
             found.currency and item.currency and found.currency != item.currency
         ):
@@ -195,7 +208,7 @@ def match(old, order, lines):
     return pairs
 
 
-def plan(run, lock=False):
+def plan(run, lock=False, progress=None):
     opts = run.options
     summary = {
         "counts": Counter(),
@@ -208,6 +221,8 @@ def plan(run, lock=False):
         for i, a, delta, error in master_plan(
             mapped(run), opts.get("style", "auto"), lock
         ):
+            if progress and i % 50 == 0:
+                progress("Artikel geprüft", i - 1)
             if error:
                 summary["errors"].append(f"Zeile {i} · {error}")
             else:
@@ -248,7 +263,9 @@ def plan(run, lock=False):
             if old.api_id:
                 api[old.api_id] = old.pk
     ops = []
-    for doc, rows in groups.items():
+    for idx_doc, (doc, rows) in enumerate(groups.items(), 1):
+        if progress and idx_doc % 50 == 0:
+            progress("Belege geprüft", idx_doc)
         lines = []
         try:
             order = document(rows[0][1], opts)
@@ -425,11 +442,15 @@ def apply_sales(run, ops, user):
                 if item.tax is not None:
                     prior.tax = item.tax
                 prior.currency = prior.currency or item.currency
+                if prior.quantity != item.quantity and item.net is None:
+                    prior.net = prior.tax = prior.unit_price = None
                 prior.quantity = item.quantity
                 if item.raw.get("line_id") and not prior.raw.get("line_id"):
                     prior.raw = {**prior.raw, "line_id": item.raw["line_id"]}
                 prior.save()
-            old.order_quantity = sum(max(0, item.quantity) for item, _ in lines)
+            old.order_quantity = sum(
+                max(0, item.quantity) for item, _ in lines if item.kind == "Ware"
+            )
             old.save()
             stock.sync(old, user, run=run, reason=status)
             continue
@@ -463,16 +484,18 @@ def apply_sales(run, ops, user):
 
 
 @transaction.atomic
-def confirm(run, user=None, automatic=False):
+def confirm(run, user=None, automatic=False, progress=None):
     stock.require(user, "manage_imports")
     run = m.ImportRun.objects.select_for_update().get(pk=run.pk)
     if run.state != "Vorschau":
         raise ValueError("Lauf nicht mehr offen")
-    summary, ops = plan(run, True)
+    summary, ops = plan(run, True, progress)
     if summary["errors"]:
         raise ValueError("Fehler zuerst korrigieren")
     if not automatic and fingerprint(run.result) != fingerprint(summary):
         raise ValueError("Bestand oder Regeln geändert · Vorschau erneuern")
+    if progress:
+        progress("Speichere Positionen", len(summary["lines"]))
     if run.source == "Artikel":
         import_articles(mapped(run), user, run, run.options.get("style", "auto"))
     else:

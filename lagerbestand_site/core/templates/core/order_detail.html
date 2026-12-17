@@ -7,7 +7,14 @@
 {% for i in items %}<tr><td><b>{{ i.sku|default:"Ohne SKU" }}</b><br>{{ i.description }}
 {% if i.run_id %}<details><summary>Originalwerte</summary>{% for k,v in i.raw.items %}{{ k }} · {{ v|default:"–" }}<br>{% endfor %}{% if perms.core.manage_imports %}<a href="/imports/{{ i.run_id }}/">Lauf #{{ i.run_id }}</a>{% endif %}</details>{% endif %}</td>
 <td>{{ i.quantity }}{% if i.returned %}<br>davon {{ i.returned }} zurück{% endif %}</td>
-<td>{{ i.rule|default:i.kind }}{% if i.issue %}<span class="bad">{{ i.issue }}</span>{% endif %}
+<td>{{ i.rule|default:i.kind }}{% if i.issue %}<span class="bad">{{ i.issue }}</span>
+{% if perms.core.manage_imports and perms.core.change_order and not order.void and order.source == "Easybill" %}
+<details><summary>Position klären</summary>
+<form method="post" action="delete/" data-ask="Zuordnung bestätigen und gegebenenfalls buchen?">{% csrf_token %}
+<input type="hidden" name="item" value="{{ i.pk }}">
+<label>Verkaufs-SKU<input name="sku" maxlength="128" value="{{ i.sku }}"></label>
+<label><input name="exclude" type="checkbox"> Keine Lagerwirkung</label>
+<button name="action" value="clarify">Zuordnung bestätigen</button></form></details>{% endif %}{% endif %}
 {% for p in i.parts.all %}<br><a href="/article/{{ p.article_id }}/">{{ p.article.sku }}</a> · {{ p.total }} {{ p.unit }} ({{ p.units }} je Paket){% endfor %}</td>
 <td>{{ i.unit_price|default_if_none:"–" }}</td><td>{{ i.net|default_if_none:"–" }} {{ i.currency }}</td></tr>{% endfor %}</table></div>
 {% if perms.core.change_order and not order.void and order.source != 'Altbestand' %}

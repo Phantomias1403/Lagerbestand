@@ -20,3 +20,22 @@ for(const form of document.forms){
     if(form.querySelector('progress'))form.querySelector('progress').hidden=false;
   });
 }
+for(const progress of document.querySelectorAll('form progress')){
+  const form=progress.closest('form');
+  form.addEventListener('submit',e=>{
+    if(e.defaultPrevented||!window.crypto?.randomUUID)return;
+    const token=crypto.randomUUID();
+    const id=document.createElement('input');
+    id.type='hidden';id.name='progress_id';id.value=token;form.append(id);
+    const output=document.createElement('output');
+    output.textContent='Verarbeitung läuft …';progress.after(output);
+    const poll=setInterval(async()=>{
+      try{
+        const r=await fetch('/imports/progress/?progress_id='+token);
+        if(!r.ok)return clearInterval(poll);
+        const {stage,count}=await r.json();
+        if(stage)output.textContent=stage+' · '+count;
+      }catch{clearInterval(poll)}
+    },900);
+  });
+}

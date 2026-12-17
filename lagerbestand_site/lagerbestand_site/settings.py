@@ -1,35 +1,48 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from datetime import timedelta
-from dotenv import load_dotenv
+from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
-
-
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 load_dotenv(BASE_DIR.parent / ".env")
-ENVIRONMENT = os.getenv("ENV","local").lower()
+ENVIRONMENT = os.getenv("ENV", "local").lower()
 PRODUCTION = ENVIRONMENT != "local"
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or ("local-development-only" if not PRODUCTION else "")
-DEBUG = not PRODUCTION and os.getenv("DJANGO_DEBUG","1")=="1"
-ALLOWED_HOSTS = [s.strip() for s in os.getenv("DJANGO_ALLOWED_HOSTS","" if PRODUCTION else "localhost,127.0.0.1").split(",") if s.strip()]
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (
+    "local-development-only" if not PRODUCTION else ""
+)
+DEBUG = not PRODUCTION and os.getenv("DJANGO_DEBUG", "1") == "1"
+ALLOWED_HOSTS = [
+    s.strip()
+    for s in os.getenv(
+        "DJANGO_ALLOWED_HOSTS", "" if PRODUCTION else "localhost,127.0.0.1"
+    ).split(",")
+    if s.strip()
+]
 if PRODUCTION:
-    if len(SECRET_KEY)<50 or not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
-        raise ImproperlyConfigured("Langer DJANGO_SECRET_KEY und explizite Hosts erforderlich")
+    if len(SECRET_KEY) < 50 or not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "Langer DJANGO_SECRET_KEY und explizite Hosts erforderlich"
+        )
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
-    if os.getenv("TRUST_PROXY")=="1":
-        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO","https")
+    if os.getenv("TRUST_PROXY") == "1":
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME":"django.contrib.auth.password_validation."+name} for name in
-    ("UserAttributeSimilarityValidator","MinimumLengthValidator","CommonPasswordValidator","NumericPasswordValidator")
+    {"NAME": "django.contrib.auth.password_validation." + name}
+    for name in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
 ]
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -93,9 +106,15 @@ if DB_ENGINE.endswith("sqlite3"):
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "OPTIONS":{"transaction_mode":"IMMEDIATE","timeout":30},
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 30},
             "NAME": os.environ.get(
-                "DB_NAME", str(BASE_DIR / "db.sqlite3" if (BASE_DIR / "db.sqlite3").exists() and not (BASE_DIR.parent / "db.sqlite3").exists() else BASE_DIR.parent / "db.sqlite3")
+                "DB_NAME",
+                str(
+                    BASE_DIR / "db.sqlite3"
+                    if (BASE_DIR / "db.sqlite3").exists()
+                    and not (BASE_DIR.parent / "db.sqlite3").exists()
+                    else BASE_DIR.parent / "db.sqlite3"
+                ),
             ),
         }
     }
@@ -160,3 +179,11 @@ PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hour
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 BACKUP_ROOT = BASE_DIR / "backups"
+
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "progress": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "backups" / ".progress",
+    },
+}

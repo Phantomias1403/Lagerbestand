@@ -8,7 +8,8 @@ from urllib.parse import quote
 import requests
 from django.utils import timezone
 
-from . import models as m, sales
+from . import models as m
+from . import sales
 from .csvio import day, number
 
 
@@ -93,7 +94,11 @@ def normalize(data):
         or data.get("status") in ("draft", "DRAFT")
     ):
         return []
-    if data.get("is_cancelled") or data.get("status") in ("cancelled", "canceled"):
+    if (
+        data.get("is_cancelled")
+        or data.get("is_cancellation")
+        or str(data.get("status")).lower() in ("cancelled", "canceled")
+    ):
         raise EasybillApiError("Stornobeleg separat abgleichen")
     items = data.get("items") or data.get("positions")
     doc = data.get("number") or data.get("document_number")
@@ -113,7 +118,7 @@ def normalize(data):
                 "item_type",
                 "discount",
             )
-            if item.get(k) != None
+            if item.get(k) is not None
         }
         rows.append(
             dict(

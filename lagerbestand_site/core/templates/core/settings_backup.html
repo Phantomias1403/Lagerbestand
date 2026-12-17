@@ -33,7 +33,7 @@
                         <label class="form-check-label" for="{{ form.include_orders.id_for_label }}">Bestellungen</label>
                     </div>
                     <div class="form-check form-switch settings-checkbox">
-                        {{ form.confirm }}
+                        {{ form.confirm }} {{ form.confirm.errors }}
                         <label class="form-check-label" for="{{ form.confirm.id_for_label }}">{{ form.confirm.label }}</label>
                     </div>
                 </div>

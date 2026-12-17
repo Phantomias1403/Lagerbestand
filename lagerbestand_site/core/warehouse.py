@@ -1,12 +1,13 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import F, Q, Sum, Case, When
+from django.db.models import Case, F, Q, Sum, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import forms, models as m, stock, csvio
+from . import csvio, forms, stock
+from . import models as m
 
 
 def page(req, qs, n=40):
@@ -19,7 +20,7 @@ def article_list(req):
     if q:
         ids = []
         try:
-            result = stock.Catalog().resolve(q)
+            result = stock.Catalog(q).resolve(q)
             ids = [p.article_id for p in result.parts]
         except ValueError:
             pass
@@ -51,8 +52,10 @@ def article_list(req):
     if mode == "single":
         articles = articles.filter(location_secondary="")
     if mode == "unknown":
-        articles = articles.filter(balances__location=stock.UNKNOWN).exclude(
-            balances__location=stock.UNKNOWN, stock=0
+        articles = articles.filter(
+            pk__in=m.Balance.objects.filter(location=stock.UNKNOWN)
+            .exclude(quantity=0)
+            .values("article_id")
         )
     return render(
         req,
@@ -145,6 +148,7 @@ def movement(req, article_id):
                 req.user,
                 d["target"],
                 d["invoice_number"],
+                revision=req.POST.get("revision", ""),
             )
             a.refresh_from_db()
             if a.stock < a.minimum_stock or a.balances.filter(quantity__lt=0).exists():
@@ -152,7 +156,11 @@ def movement(req, article_id):
             return redirect("article_history", a.pk)
         except ValueError as exc:
             form.add_error(None, str(exc))
-    return render(req, "core/movement_form.html", dict(article=a, form=form))
+    return render(
+        req,
+        "core/movement_form.html",
+        dict(article=a, form=form, revision=stock.revision_of(a)),
+    )
 
 
 @transaction.atomic
@@ -196,6 +204,10 @@ def inventory(req, pk=None):
                     raise ValueError("Zählung geändert · erneut prüfen")
                 stock.finish_count(take, req.user)
             else:
+                if req.POST.get("revision") != take.updated_at.isoformat():
+                    raise ValueError(
+                        "Zählliste wurde zwischenzeitlich geändert · neu laden"
+                    )
                 changes = []
                 for line in page(req, take.lines.order_by("pk"), 100):
                     raw = req.POST.get(str(line.pk))

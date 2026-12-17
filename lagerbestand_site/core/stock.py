@@ -47,17 +47,35 @@ class Resolution:
 class Catalog:
     """One indexed snapshot per batch. Mix components must be physical leaves."""
 
-    def __init__(self):
-        self.articles = {a.sku: a for a in m.Article.objects.all()}
-        self.aliases = {v.sku: v for v in m.Variant.objects.select_related("article")}
-        self.mixes = defaultdict(list)
-        for part in m.ArticleMixComponent.objects.all():
-            self.mixes[part.article_id].append(part)
+    def __init__(self, lookup=None):
         self.endings = list(
             m.EndingCategory.objects.select_related("category").prefetch_related(
                 "components"
             )
         )
+
+        aliases = m.Variant.objects.select_related("article")
+        articles = m.Article.objects.all()
+        components = m.ArticleMixComponent.objects.all()
+        if lookup is not None:
+            aliases = aliases.filter(sku=lookup)
+            candidates = {lookup, *(v.article.sku for v in aliases)}
+            for ending in self.endings:
+                if lookup.endswith(ending.suffix):
+                    candidates.add(lookup[: -len(ending.suffix)])
+                    candidates.update(c.component_sku for c in ending.components.all())
+            keys = set(
+                components.filter(article__sku__in=candidates).values_list(
+                    "component_sku", flat=True
+                )
+            )
+            articles = articles.filter(sku__in=candidates | keys)
+            components = components.filter(article__sku__in=candidates | keys)
+        self.articles = {a.sku: a for a in articles}
+        self.aliases = {v.sku: v for v in aliases}
+        self.mixes = defaultdict(list)
+        for part in components:
+            self.mixes[part.article_id].append(part)
 
     def resolve(self, sku):
         if not sku:
@@ -190,14 +208,27 @@ def post(entries, user=None, run=None):
     )
 
 
+def revision_of(article):
+    return str(
+        article.movements.order_by("-pk").values_list("pk", flat=True).first() or 0
+    )
+
+
 @transaction.atomic
-def move(article, location, quantity, kind, note, user, target="", invoice=""):
+def move(
+    article, location, quantity, kind, note, user, target="", invoice="", revision=None
+):
     require(
         user,
         "add_movement"
         if kind in {"Wareneingang", "Warenausgang", "Umbuchung", "Verlust"}
         else "correct_stock",
     )
+    article = m.Article.objects.select_for_update().get(pk=article.pk)
+    if revision is not None and revision != revision_of(article):
+        raise ValueError(
+            "Zwischenzeitlich gebucht. Artikel neu öffnen und Mengen prüfen."
+        )
     if article.mix_components.exists() or not article.active:
         raise ValueError("Nur aktive physische Artikel sind buchbar")
     if kind not in dict(m.Movement.MOVEMENT_TYPES) or not note.strip():
@@ -205,7 +236,6 @@ def move(article, location, quantity, kind, note, user, target="", invoice=""):
     if kind not in {"Korrektur", "Inventur"} and quantity <= 0:
         raise ValueError("Positive Menge erforderlich")
     if kind == "Anfangsbestand":
-        m.Article.objects.select_for_update().get(pk=article.pk)
         if article.movements.filter(legacy=False).exists() or article.stock:
             raise ValueError(
                 "Bereits gebucht. Bitte Inventur oder Korrektur verwenden."
@@ -271,6 +301,9 @@ def sync(order, user=None, *, refresh=False, run=None, reason="Bestellung"):
     entries, changes, issues = [], [], []
     for item in order.items.select_related("article").prefetch_related("parts"):
         parts = list(item.parts.all())
+        if item.kind == "Ware" and item.issue.startswith("Beide Nummern"):
+            issues.append(item.issue)
+            continue
         if item.kind == "Ware" and (refresh or (not parts and not item.issue)):
             catalog = catalog or Catalog()
             item.sku = item.sku or (item.article.sku if item.article else "")
@@ -283,7 +316,15 @@ def sync(order, user=None, *, refresh=False, run=None, reason="Bestellung"):
                     raise
                 item.issue = str(exc)
             else:
-                changes.append(f"{item.sku} {item.rule} → {result.rule}")
+
+                def snapshot(values):
+                    return ", ".join(
+                        f"{p.units}× #{p.article_id} @ {p.location}" for p in values
+                    )
+
+                changes.append(
+                    f"{item.sku} {item.rule} ({snapshot(parts)}) → {result.rule} ({snapshot(result.parts)})"
+                )
                 item.article, item.rule, item.distribute = (
                     result.article,
                     result.rule,

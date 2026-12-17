@@ -1,16 +1,20 @@
 import csv
 
 from django.contrib import messages
-from django.db import transaction, IntegrityError
-from django.shortcuts import render, redirect, get_object_or_404
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from requests import RequestException
 
 from amazon.importer import AmazonOrderImporter
-from amazon.sp_api import AmazonSpApiError
 from amazon.models import AmazonOrder
-from . import csvio, models as m, sales, stock, forms
-from .warehouse import page
+from amazon.sp_api import AmazonSpApiError
+
+from . import csvio, forms, sales, stock
+from . import models as m
+from .easybill import EasybillApiError, EasybillOrderImporter
 from .orders import CHANNELS
-from .easybill import EasybillOrderImporter, EasybillApiError
+from .progress import indicator
+from .warehouse import page
 
 
 def upload(req, master=False):
@@ -62,6 +66,11 @@ def options(req, run, master):
         v and v not in run.rows[0] for v in mapping.values()
     ):
         raise ValueError("Pflichtspalten prüfen")
+    if any(
+        opts[k] not in ("", "package", "line", "unit")
+        for k in ("net", "cost", "tax", "profit")
+    ) or opts["style"] not in ("auto", "de", "en", ""):
+        raise ValueError("Format prüfen")
     opts["mapping"] = mapping
     if opts["profile"] and not master:
         m.ImportProfile.objects.update_or_create(
@@ -99,7 +108,7 @@ def run_detail(req, pk):
         action = req.POST.get("action")
         try:
             if action == "confirm":
-                run = sales.confirm(run, req.user)
+                run = sales.confirm(run, req.user, progress=indicator(req))
                 messages.success(req, "Import abgeschlossen")
             elif action == "undo":
                 sales.undo(run, req.user)
@@ -119,7 +128,7 @@ def run_detail(req, pk):
                 elif action == "preview":
                     if run.source != "API":
                         run.options = options(req, run, master)
-                    run.result = sales.plan(run)[0]
+                    run.result = sales.plan(run, progress=indicator(req))[0]
                     run.state = "Vorschau"
                 run.save()
             if preview_undo is None:
@@ -177,7 +186,12 @@ def api(req):
                 csvio.day(start)
                 csvio.day(cutoff)
                 client = EasybillOrderImporter()
-                rows = client.fetch(start, cutoff=csvio.day(start))
+                report = indicator(req)
+                rows = client.fetch(
+                    start,
+                    cutoff=csvio.day(start),
+                    progress_callback=lambda n: report("Dokumente geladen", n),
+                )
                 run = client.stage(
                     rows,
                     req.user,
@@ -202,6 +216,8 @@ def api(req):
             elif action == "test_amazon":
                 AmazonOrderImporter().client._ensure_access_token()
                 messages.success(req, "Amazon-Anmeldung erfolgreich")
+        except RequestException:
+            messages.error(req, "Verbindung unterbrochen")
         except (ValueError, AmazonSpApiError, EasybillApiError) as exc:
             messages.error(req, str(exc))
             stock.audit(req.user, f"API-Fehler · {exc}")

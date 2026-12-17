@@ -1,6 +1,7 @@
 from django.test import TestCase
 
-from . import models as m, stock
+from . import models as m
+from . import stock
 
 
 class WarehouseTests(TestCase):

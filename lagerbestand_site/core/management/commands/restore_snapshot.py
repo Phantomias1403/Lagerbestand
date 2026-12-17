@@ -8,8 +8,8 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from core import backup, models
 from amazon.models import AmazonOrder
+from core import backup, models
 
 
 class Command(BaseCommand):

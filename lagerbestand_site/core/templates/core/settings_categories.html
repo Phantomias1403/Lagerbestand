@@ -55,7 +55,7 @@
                                 <td>{{ category.default_min_stock }}</td>
                                 <td class="text-end">
                                     <a class="btn btn-sm btn-outline-primary" href="{% url 'settings_categories' %}?pk={{ category.pk }}">Bearbeiten</a>
-                                    <form method="post" class="d-inline">
+                                    <form method="post" class="d-inline" data-ask="Kategorie, bisherigen Preis und Mindestbestand für alle Artikel des Präfixes überschreiben?">
                                         {% csrf_token %}
                                         <input type="hidden" name="pk" value="{{ category.pk }}">
                                         <input type="hidden" name="action" value="apply">

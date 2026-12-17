@@ -1,8 +1,11 @@
-from pathlib import Path
 from decimal import Decimal
+from pathlib import Path
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from . import models as m, sales, csvio, stock
+
+from . import csvio, sales, stock
+from . import models as m
 
 
 class SalesTests(TestCase):

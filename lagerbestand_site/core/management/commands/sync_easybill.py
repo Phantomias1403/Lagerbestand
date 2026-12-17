@@ -4,8 +4,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from core import models, sales, stock
-from core.easybill import EasybillOrderImporter, EasybillApiError
 from core.csvio import day
+from core.easybill import EasybillApiError, EasybillOrderImporter
 
 
 class Command(BaseCommand):
