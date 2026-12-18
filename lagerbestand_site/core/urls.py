@@ -1,42 +1,124 @@
+from django.contrib.auth.decorators import login_required, permission_required
 from django.urls import path
 
-from . import views
+from . import (
+    backup,
+    orders,
+    progress,
+    reports,
+    views,
+)
+from . import import_views as imports
+from . import warehouse as w
 
+
+def route(url, view, name, *rights):
+    if rights:
+        view = permission_required(
+            ["core." + right for right in rights], raise_exception=True
+        )(view)
+    return path(url, login_required(view), name=name)
+
+
+finance = "view_finance"
+manage = "manage_imports"
 urlpatterns = [
-    path('', views.DashboardView.as_view(), name='dashboard'),
-    path('profiles/', views.ProfileSelectView.as_view(), name='profile_select'),
-    path('login/', views.LoginView.as_view(), name='login'),
-    path('logout/', views.LogoutView.as_view(), name='logout'),
-    path('profile/', views.ProfileView.as_view(), name='profile'),
-
-    path('articles/', views.ArticleListView.as_view(), name='article_list'),
-    path('article/new/', views.ArticleCreateView.as_view(), name='article_create'),
-    path('article/<int:pk>/edit/', views.ArticleUpdateView.as_view(), name='article_update'),
-    path('article/<int:pk>/delete/', views.ArticleDeleteView.as_view(), name='article_delete'),
-    path('article/<int:pk>/', views.ArticleHistoryView.as_view(), name='article_history'),
-    path('article/<int:article_id>/movement/', views.MovementCreateView.as_view(), name='movement_create'),
-
-    path('import/', views.CSVImportView.as_view(), name='import_csv'),
-    path('export/articles/', views.export_articles, name='export_articles'),
-
-    path('orders/', views.OrderListView.as_view(), name='order_list'),
-    path('orders/analysis/', views.OrderAnalysisView.as_view(), name='order_analysis'),
-    path('orders/new/', views.OrderEditView.as_view(), name='order_create'),
-    path('orders/<int:pk>/', views.OrderDetailView.as_view(), name='order_detail'),
-    path('orders/<int:pk>/edit/', views.OrderEditView.as_view(), name='order_edit'),
-    path('orders/<int:pk>/delete/', views.OrderDeleteView.as_view(), name='order_delete'),
-
-    path('settings/categories/', views.CategorySettingsView.as_view(), name='settings_categories'),
-    path('settings/endings/', views.EndingSettingsView.as_view(), name='settings_endings'),
-    path('settings/endings/<int:pk>/', views.EndingSettingsView.as_view(), name='settings_endings_edit'),
-    path('settings/api-imports/', views.ApiImportView.as_view(), name='settings_api_imports'),
-    path('settings/api-imports/easybill-live/', views.EasybillLiveImportView.as_view(), name='settings_api_imports_easybill_live'),
-    path('settings/backup/', views.BackupImportView.as_view(), name='settings_backup'),
-    path('settings/backup/export/', views.BackupExportView.as_view(), name='settings_backup_export'),
-
-    path('messages/', views.MessageListView.as_view(), name='messages'),
-    path('messages/new/', views.MessageCreateView.as_view(), name='message_create'),
-    path('logs/', views.ActivityLogListView.as_view(), name='activity_logs'),
-
-    path('page/<slug:slug>/', views.StaticTemplateView.as_view(), name='static_page'),
+    path("login/", views.LoginView.as_view(), name="login"),
+    route("", reports.dashboard, "dashboard"),
+    route("profile/", views.ProfileView.as_view(), "profile"),
+    route(
+        "profiles/", views.ProfileSelectView.as_view(), "profile_select", "view_user"
+    ),
+    route("logout/", views.LogoutView.as_view(), "logout"),
+    route("articles/", w.article_list, "article_list"),
+    route("article/new/", w.article_edit, "article_create", "add_article", finance),
+    route(
+        "article/<int:pk>/edit/",
+        w.article_edit,
+        "article_update",
+        "change_article",
+        finance,
+    ),
+    route("article/<int:pk>/delete/", w.archive, "article_delete", "change_article"),
+    route("article/<int:pk>/", w.history, "article_history"),
+    route(
+        "article/<int:article_id>/movement/",
+        w.movement,
+        "movement_create",
+        "add_movement",
+    ),
+    route("journal/", w.journal, "journal"),
+    route("inventory/", w.inventory, "inventory", "correct_stock"),
+    route("inventory/<int:pk>/", w.inventory, "count", "correct_stock"),
+    route(
+        "export/articles/", w.export_articles, "export_articles", "export_data", finance
+    ),
+    route(
+        "import/", lambda req: imports.upload(req, True), "import_csv", manage, finance
+    ),
+    route("easybill/", imports.upload, "sales_import", manage, finance),
+    route("imports/progress/", progress.status, "import_progress", manage, finance),
+    route("imports/<int:pk>/", imports.run_detail, "import_run", manage, finance),
+    route("orders/", orders.listing, "order_list", finance),
+    route("orders/analysis/", reports.dashboard, "order_analysis", finance),
+    route("reorder/", reports.reorder, "reorder", finance),
+    route("orders/new/", orders.edit, "order_create", "change_order", finance),
+    route("orders/<int:pk>/", orders.detail, "order_detail", finance),
+    route("orders/<int:pk>/edit/", orders.edit, "order_edit", "change_order", finance),
+    route(
+        "orders/<int:pk>/delete/",
+        orders.action,
+        "order_delete",
+        "change_order",
+        finance,
+    ),
+    route("rules/", w.rules, "rules", "manage_rules"),
+    route("rules/<int:pk>/", w.rules, "variant", "manage_rules"),
+    route(
+        "settings/categories/",
+        views.CategorySettingsView.as_view(),
+        "settings_categories",
+        "manage_rules",
+        finance,
+    ),
+    route(
+        "settings/endings/",
+        views.EndingSettingsView.as_view(),
+        "settings_endings",
+        "manage_rules",
+        finance,
+    ),
+    route(
+        "settings/endings/<int:pk>/",
+        views.EndingSettingsView.as_view(),
+        "settings_endings_edit",
+        "manage_rules",
+        finance,
+    ),
+    route(
+        "settings/api-imports/", imports.api, "settings_api_imports", manage, finance
+    ),
+    route(
+        "settings/backup/",
+        backup.settings_view,
+        "settings_backup",
+        "manage_backup",
+        finance,
+    ),
+    route(
+        "settings/backup/export/",
+        backup.export,
+        "settings_backup_export",
+        "manage_backup",
+        finance,
+    ),
+    route("messages/", views.MessageListView.as_view(), "messages"),
+    route("messages/new/", views.MessageCreateView.as_view(), "message_create"),
+    route(
+        "logs/",
+        views.ActivityLogListView.as_view(),
+        "activity_logs",
+        "view_activitylog",
+    ),
+    route("page/<slug:slug>/", views.StaticTemplateView.as_view(), "static_page"),
 ]

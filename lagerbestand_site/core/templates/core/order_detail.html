@@ -1,41 +1,26 @@
-{% extends 'core/base.html' %}
-{% block title %}Bestellung #{{ order.pk }}{% endblock %}
-{% block content %}
-<h1>Bestellung #{{ order.pk }}</h1>
-<p>
-    <strong>Kunde:</strong> {{ order.customer_name }}<br>
-    <strong>Status:</strong> {{ order.get_status_display }}<br>
-    <strong>Marktplatz:</strong> {{ order.get_marketplace_display }}<br>
-    <strong>Adresse:</strong><br>
-    <pre>{{ order.customer_address }}</pre>
-</p>
-<div class="table-responsive">
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>Artikel</th>
-                <th>Menge</th>
-                <th>Preis</th>
-                <th>Summe</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in order.items.all %}
-            <tr>
-                <td>{% if item.article %}{{ item.article.name }} ({{ item.article.sku }}){% else %}–{% endif %}</td>
-                <td>{{ item.quantity }}</td>
-                <td>{{ item.unit_price|floatformat:2 }} €</td>
-                <td>{{ item.line_total|floatformat:2 }} €</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-        <tfoot>
-            <tr>
-                <th colspan="3">Gesamt</th>
-                <th>{{ order.total_price|floatformat:2 }} €</th>
-            </tr>
-        </tfoot>
-    </table>
-</div>
-<a class="btn btn-outline-secondary" href="{% url 'order_edit' order.pk %}">Bearbeiten</a>
-{% endblock %}
+{% extends 'core/base.html' %}{% block content %}
+<a href="/orders/">← Bestellungen</a>
+<div class="bar"><h1>Beleg {{ order.order_number|default:order.pk }}</h1><span class="tag">{{ order.get_status_display }}</span></div>
+<p>{{ order.source }} · {{ order.external_order_date|date:"d.m.Y"|default:"Datum unbekannt" }} · {{ order.get_marketplace_display }} · {% if order.void %}Zurückgenommen{% elif order.live %}Bestandswirksam{% else %}Analyse{% endif %} {{ order.customer_name }} {{ order.customer_address }}</p>
+{% if order.issue %}<p class="bad">{{ order.issue }}</p>{% endif %}
+<div class="table-responsive"><table><tr><th>Verkaufs-SKU</th><th>Pakete</th><th>Auflösung</th><th>Netto / Paket</th><th>Netto gesamt</th></tr>
+{% for i in items %}<tr><td><b>{{ i.sku|default:"Ohne SKU" }}</b><br>{{ i.description }}
+{% if i.run_id %}<details><summary>Originalwerte</summary>{% for k,v in i.raw.items %}{{ k }} · {{ v|default:"–" }}<br>{% endfor %}{% if perms.core.manage_imports %}<a href="/imports/{{ i.run_id }}/">Lauf #{{ i.run_id }}</a>{% endif %}</details>{% endif %}</td>
+<td>{{ i.quantity }}{% if i.returned %}<br>davon {{ i.returned }} zurück{% endif %}</td>
+<td>{{ i.rule|default:i.kind }}{% if i.issue %}<span class="bad">{{ i.issue }}</span>
+{% if perms.core.manage_imports and perms.core.change_order and not order.void and order.source == "Easybill" %}
+<details><summary>Position klären</summary>
+<form method="post" action="delete/" data-ask="Zuordnung bestätigen und gegebenenfalls buchen?">{% csrf_token %}
+<input type="hidden" name="item" value="{{ i.pk }}">
+<label>Verkaufs-SKU<input name="sku" maxlength="128" value="{{ i.sku }}"></label>
+<label><input name="exclude" type="checkbox"> Keine Lagerwirkung</label>
+<button name="action" value="clarify">Zuordnung bestätigen</button></form></details>{% endif %}{% endif %}
+{% for p in i.parts.all %}<br><a href="/article/{{ p.article_id }}/">{{ p.article.sku }}</a> · {{ p.total }} {{ p.unit }} ({{ p.units }} je Paket){% endfor %}</td>
+<td>{{ i.unit_price|default_if_none:"–" }}</td><td>{{ i.net|default_if_none:"–" }} {{ i.currency }}</td></tr>{% endfor %}</table></div>
+{% if perms.core.change_order and not order.void and order.source != 'Altbestand' %}
+<form method="post" action="delete/" class="actions">{% csrf_token %}
+<a class="btn subtle" href="edit/">Bearbeiten</a><button name="action" value="refresh" data-ask="Aktuelle Zuordnung auf alle Warenpositionen anwenden und Differenzen buchen?">Regeln neu anwenden</button>
+{% if not order.live %}<button name="action" value="book" data-ask="Verkauf jetzt vom aktuellen Bestand abziehen?">Nachbuchen</button>{% endif %}
+<button name="action" value="cancel" class="subtle" data-ask="Stornieren und gebuchte Mengen ausgleichen?">Stornieren</button></form>{% endif %}
+<h2>Bestandsbewegungen</h2>{% include 'core/entries.html' with entries=movements %}
+<section><h2>Verlauf</h2>{% for e in order.events.all %}<p>{{ e.created_at }} · {{ e.user|default:"System" }} · {{ e.action }}</p>{% endfor %}</section>{% endblock %}

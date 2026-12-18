@@ -1,20 +1,25 @@
 import csv
 import io
+import tempfile
 import zipfile
 from decimal import Decimal
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from . import models
 from .forms import BackupImportForm
 
 
-@override_settings(ENABLE_USER_MANAGEMENT=False)
 class BackupImportViewTestCase(TestCase):
     def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.enterContext(override_settings(BACKUP_ROOT=temp.name))
+        self.client.force_login(
+            models.User.objects.create(username="test", is_superuser=True)
+        )
         self.category = models.Category.objects.create(name="Sticker", prefix="ST")
 
     def _build_backup_zip(self) -> bytes:
@@ -34,7 +39,9 @@ class BackupImportViewTestCase(TestCase):
                     "price",
                 ]
             )
-            writer.writerow(["Fan Sticker", "ST-001", "Sticker", "20", "2", "", "", "3.50"])
+            writer.writerow(
+                ["Fan Sticker", "ST-001", "Sticker", "20", "2", "", "", "3.50"]
+            )
             archive.writestr("articles.csv", articles_output.getvalue())
 
             orders_output = io.StringIO()
@@ -50,7 +57,9 @@ class BackupImportViewTestCase(TestCase):
                     "user_id",
                 ]
             )
-            writer.writerow([100, "Max Mustermann", "Musterstraße 1", "bezahlt", "easybill", "", ""])
+            writer.writerow(
+                [100, "Max Mustermann", "Musterstraße 1", "bezahlt", "easybill", "", ""]
+            )
             archive.writestr("orders.csv", orders_output.getvalue())
 
             items_output = io.StringIO()
@@ -62,15 +71,17 @@ class BackupImportViewTestCase(TestCase):
         zip_buffer.seek(0)
         return zip_buffer.getvalue()
 
-    def test_backup_settings_page_renders_with_include_settings_toggle(self):
+    def test_backup_settings_page_renders_with_confirmation(self):
         response = self.client.get(reverse("settings_backup"))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("include_settings", BackupImportForm().fields)
+        self.assertIn("confirm", BackupImportForm().fields)
         self.assertContains(response, "Backup importieren")
 
     def test_backup_import_restores_articles_and_orders(self):
         payload = self._build_backup_zip()
-        upload = SimpleUploadedFile("backup.zip", payload, content_type="application/zip")
+        upload = SimpleUploadedFile(
+            "backup.zip", payload, content_type="application/zip"
+        )
 
         response = self.client.post(
             reverse("settings_backup"),
@@ -78,7 +89,7 @@ class BackupImportViewTestCase(TestCase):
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "on",
-                "include_settings": "on",
+                "confirm": "on",
             },
         )
 
@@ -88,7 +99,6 @@ class BackupImportViewTestCase(TestCase):
         item = models.OrderItem.objects.get(order_id=100)
         self.assertEqual(item.quantity, 3)
         self.assertEqual(item.unit_price, Decimal("3.50"))
-
 
     def test_backup_import_updates_existing_article_case_insensitive_sku(self):
         models.Article.objects.create(
@@ -101,7 +111,9 @@ class BackupImportViewTestCase(TestCase):
         )
 
         payload = self._build_backup_zip()
-        upload = SimpleUploadedFile("backup.zip", payload, content_type="application/zip")
+        upload = SimpleUploadedFile(
+            "backup.zip", payload, content_type="application/zip"
+        )
 
         response = self.client.post(
             reverse("settings_backup"),
@@ -109,19 +121,19 @@ class BackupImportViewTestCase(TestCase):
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "on",
-                "include_settings": "on",
+                "confirm": "on",
             },
         )
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(models.Article.objects.filter(sku__iexact="ST-001").count(), 1)
-        article = models.Article.objects.get(sku="ST-001")
+        article = models.Article.objects.get(sku="st-001")
         self.assertEqual(article.stock, 20)
 
         item = models.OrderItem.objects.get(order_id=100)
         self.assertEqual(item.article_id, article.id)
 
-    def test_backup_import_reuses_existing_blank_prefix_category(self):
+    def test_backup_rejects_unknown_category(self):
         models.Category.objects.create(name="Sonstiges", prefix="")
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -139,22 +151,24 @@ class BackupImportViewTestCase(TestCase):
                     "price",
                 ]
             )
-            writer.writerow(["Patch", "ZZ-001", "Neue Kategorie", "5", "1", "", "", "1.00"])
+            writer.writerow(
+                ["Patch", "ZZ-001", "Neue Kategorie", "5", "1", "", "", "1.00"]
+            )
             archive.writestr("articles.csv", articles_output.getvalue())
         zip_buffer.seek(0)
 
-        upload = SimpleUploadedFile("backup.zip", zip_buffer.getvalue(), content_type="application/zip")
+        upload = SimpleUploadedFile(
+            "backup.zip", zip_buffer.getvalue(), content_type="application/zip"
+        )
         response = self.client.post(
             reverse("settings_backup"),
             {
                 "file": upload,
                 "include_articles": "on",
                 "include_orders": "",
-                "include_settings": "",
+                "confirm": "",
             },
         )
 
-        self.assertEqual(response.status_code, 302)
-        article = models.Article.objects.get(sku="ZZ-001")
-        self.assertEqual(article.category.name, "Sonstiges")
-        self.assertEqual(models.Category.objects.filter(name="Neue Kategorie").count(), 0)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(models.Article.objects.filter(sku="ZZ-001").exists())

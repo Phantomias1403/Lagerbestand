@@ -1,11 +1,13 @@
 __pycache__/
 *.py[cod]
-
-# Local SQLite database
-*.sqlite3
-
-.env.env
-.env.example
-.env.local
-.env.example
-.env
+*.sqlite3*
+lagerbestand_db
+.env*
+!.env.example
+.venv*/
+.lager-venv/
+.ruff_cache/
+media/
+backups/
+staticfiles/
+*.log

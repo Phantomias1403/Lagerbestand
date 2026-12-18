@@ -1,0 +1,12 @@
+{% extends 'core/base.html' %}{% block content %}
+<h1>Varianten & Mixe</h1>
+<p>Reihenfolge der Zuordnung · exakte Verkaufs-SKU, Artikel, eindeutige Suffix-Regel. Ein Mix ersetzt den eigenen Abgang. Änderungen gelten für neue Positionen.</p>
+<section><form class="filters"><input aria-label="Test-SKU" name="test" placeholder="Test-SKU" value="{{ request.GET.test }}"><button>SKU prüfen</button></form>
+{% if error %}<p class="bad">{{ error }}</p>{% elif result %}<b>{{ result.rule }}</b>{% for p in result.parts %} · {{ p.units }} × {{ p.article.sku }} ({{ p.location }}){% endfor %}{% endif %}</section>
+<div class="grid"><section><h2>Exakte Zuordnung</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button>Variante speichern</button></form></section>
+<section><h2>Stückliste</h2><form method="get" class="filters"><input name="mix" placeholder="Mix-SKU" value="{{ mix.sku }}"><button class="subtle">Laden</button></form>
+<form method="post" data-ask="Komplette Stückliste ersetzen?">{% csrf_token %}<label>Vorhandener Mixartikel ohne Bestand<input name="mix" required value="{{ mix.sku }}"></label><label>Eine Komponente je Zeile · SKU;Menge<textarea rows="5" name="parts">{% for p in mix.mix_components.all %}{{ p.component_sku }};{{ p.component_quantity }}
+{% endfor %}</textarea></label><p class="muted">Nur physische Artikel. Eine leere Liste entfernt die Mischung.</p><button>Stückliste speichern</button></form></section></div>
+<div class="bar"><h2>Verkaufs-SKUs</h2><a href="/rules/">Neue Zuordnung</a></div>
+<div class="table-responsive"><table><tr><th>SKU</th><th>Ziel</th><th>Faktor</th><th></th></tr>{% for v in page_obj %}<tr><td>{{ v.sku }}</td><td>{{ v.article }}</td><td>{{ v.multiplier }}</td><td><a href="/rules/{{ v.pk }}/">Bearbeiten</a></td></tr>{% empty %}<tr><td colspan="4">Keine Varianten gepflegt.</td></tr>{% endfor %}</table></div>
+{% endblock %}

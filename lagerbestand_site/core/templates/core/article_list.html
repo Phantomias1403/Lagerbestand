@@ -1,29 +1,15 @@
-{% extends 'core/base.html' %}
-{% block title %}Artikel{% endblock %}
-{% block content %}
-<h1>Artikel</h1>
-<div class="table-responsive">
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>SKU</th>
-                <th>Name</th>
-                <th>Kategorie</th>
-                <th>Bestand</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for article in articles %}
-            <tr>
-                <td>{{ article.sku }}</td>
-                <td>{{ article.name }}</td>
-                <td>{{ article.category.name }}</td>
-                <td>{{ article.stock }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="4" class="text-center">Keine Artikel vorhanden.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% endblock %}
+{% extends 'core/base.html' %}{% block content %}
+<div class="bar"><h1>Artikel & Lagerorte</h1><div>
+{% if perms.core.export_data and perms.core.view_finance %}<a class="btn subtle" href="/export/articles/">CSV exportieren</a>{% endif %}
+{% if perms.core.add_article and perms.core.view_finance %}<a class="btn" href="/article/new/">+ Artikel anlegen</a>{% endif %}</div></div>
+<form class="filters">
+<input name="search" autofocus placeholder="SKU, Name, Ort" value="{{ request.GET.search }}" aria-label="Artikelsuche">
+<select name="category__name" data-value="{{ request.GET.category__name }}" aria-label="Kategorie"><option value="">Alle Kategorien</option>{% for c in categories %}<option>{{ c.name }}</option>{% endfor %}</select>
+<select name="brand" data-value="{{ request.GET.brand }}" aria-label="Marke"><option value="">Alle Marken</option>{% for b in brands %}<option>{{ b }}</option>{% endfor %}</select>
+<select name="filter" data-value="{{ request.GET.filter }}" aria-label="Bestandsfilter"><option value="">Aktiv</option><option value="low">Unter Mindestbestand</option><option value="short">Fehlbestand</option><option value="unknown">Ungeklärter Ort</option><option value="single">Ohne Nebenlager</option><option value="archive">Archiviert</option><option value="all">Alle</option></select>
+<button>Filtern</button><a href="/articles/">Zurücksetzen</a></form>
+<p class="muted">{{ page_obj.paginator.count }} Treffer</p>
+<div class="table-responsive"><table><thead><tr><th>SKU / Artikel</th><th>Hauptlager</th><th>Nebenlager</th><th class="num">Bestand</th><th>Kategorie</th><th></th></tr></thead><tbody>
+{% for a in page_obj %}<tr><td><a class="sku" href="{% url 'article_history' a.pk %}">{{ a.sku }}</a><br>{{ a.name }} {% if not a.active %}· Archiv{% endif %}</td><td><strong>{{ a.location_primary|default:"–" }}</strong></td><td>{{ a.location_secondary|default:"–" }}</td><td class="num"><strong {% if a.stock < a.minimum_stock or a.stock < 0 %}class="bad"{% endif %}>{{ a.stock }} {{ a.unit }}</strong></td><td>{{ a.category }}<br><small>{{ a.brand }}</small></td><td>{% if perms.core.add_movement and a.active %}<a href="{% url 'movement_create' a.pk %}">Buchen</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6">Keine passenden Artikel. Suchbegriff oder Filter prüfen.</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}

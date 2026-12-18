@@ -54,9 +54,7 @@ class SellingPartnerClient:
 
     def list_order_items(self, amazon_order_id: str) -> List[Dict[str, Any]]:
         path = f'/orders/v0/orders/{amazon_order_id}/orderItems'
-        response = self._request('GET', path)
-        payload = response.json()
-        return payload.get('payload', {}).get('OrderItems', [])
+        return list(self._paginate(path, {}, 'OrderItems'))
 
     def _paginate(self, path: str, params: Dict[str, Any], result_key: str) -> Iterable[Dict[str, Any]]:
         next_token: str | None = None
@@ -120,7 +118,7 @@ class SellingPartnerClient:
                 continue
 
             if not resp.ok:
-                raise AmazonSpApiError(f"SP-API {resp.status_code}: {resp.text[:1000]}")
+                raise AmazonSpApiError(f"SP-API {resp.status_code}")
             return resp
 
         raise AmazonSpApiError(f"SP-API 429/503: Retry limit exceeded for {path}")

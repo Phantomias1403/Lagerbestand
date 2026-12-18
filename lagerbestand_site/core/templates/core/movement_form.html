@@ -1,10 +1,7 @@
-{% extends 'core/base.html' %}
-{% block title %}Bewegung erfassen{% endblock %}
-{% block content %}
-<h1>Bewegung für {{ article.name }} ({{ article.sku }})</h1>
-<form method="post" class="card card-body">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary">Speichern</button>
-</form>
-{% endblock %}
+{% extends 'core/base.html' %}{% block content %}<h1>Bestand buchen · {{ article.sku }}</h1>
+<p>{{ article.name }} · {{ article.stock }} {{ article.unit }}</p>
+<p>{% for b in article.balances.all %}{{ b.location }} ({{ b.quantity }}) {% endfor %}</p>
+<form class="card" method="post" data-ask="Bestand verbindlich buchen?">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision }}">
+<div class="fields">{{ form.as_p }}</div>
+<p class="muted">Abgänge und Verluste positiv eingeben. Korrektur und Inventur als vorzeichenbehaftete Differenz. Umbuchungen benötigen ein Ziel.</p>
+<button>Buchung bestätigen</button></form>{% endblock %}
