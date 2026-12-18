@@ -3,10 +3,10 @@
 <section><h2>Easybill · Rechnungen lesen</h2>
 <p>Letzter erfolgreicher Import · {{ last.updated_at|default:"Noch keiner" }}. Nur Rechnungen mit ausgewiesenem Typ. Der Datumsfilter gilt für Änderungen und Belegdatum.</p>
 <form method="post">{% csrf_token %}<div class="fields"><label>Ab Datum<input type="date" name="start"></label>
-<label>total_price_net je Zeile<select name="money"><option value="">Nur Originalwert</option><option value="cent">Cent bestätigt</option><option value="major">Haupteinheit bestätigt</option></select></label>{% include 'core/mode.html' %}</div>
+<label>total_price_net je Zeile<select name="money"><option value="">Nur Originalwert</option><option value="cent">Cent bestätigt</option><option value="major">Haupteinheit bestätigt</option></select></label>{% include 'core/mode.html' %}<label><input type="checkbox" name="paid_only"> Nur bei bestätigtem Status „paid“ buchen</label></div>
 <button name="action" value="preview">Vorschau abrufen</button> <button class="subtle" name="action" value="test_easybill">Verbindung testen</button><progress hidden></progress></form></section>
 <section><h2>Amazon · optionaler Abgleich</h2><p>Live-Prüfung ausstehend. Die Vergleichsliste bucht keinen Bestand und fließt nicht in den Umsatz ein. Ohne bestätigte externe Referenz manuell abgleichen.</p>
 <form method="post">{% csrf_token %}<div class="fields">{{ form.as_p }}</div>
 <button name="action" value="amazon">Zeitraum abrufen</button> <button name="action" value="latest">Letzte aktualisieren</button> <button class="subtle" name="action" value="test_amazon">Anmeldung testen</button><progress hidden></progress></form></section>
-{% for a in page_obj %}<section>{{ a.amazon_order_id }} · {{ a.purchase_date }} · {{ a.order_status }}{% for i in a.items.all %}<br>{{ i.quantity }} × {{ i.sku }} {% if not i.article_id %}· Zuordnung prüfen{% endif %}{% endfor %}</section>{% endfor %}
+{% for a in page_obj %}<section>{{ a.amazon_order_id }} {% if a.linked %}<a href="/orders/{{ a.linked }}/">Easybill-Beleg</a>{% else %}<span class="bad">Referenz prüfen</span>{% endif %} · {{ a.purchase_date }} · {{ a.order_status }}{% for i in a.items.all %}<br>{{ i.quantity }} × {{ i.sku }} {% if not i.article_id %}· Zuordnung prüfen{% endif %}{% endfor %}</section>{% endfor %}
 {% endblock %}

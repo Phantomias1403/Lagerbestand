@@ -127,7 +127,7 @@ def normalize(data):
                 api_id=str(data.get("id") or ""),
                 type="invoice",
                 date=str(data.get("document_date") or "")[:10],
-                paid=data.get("status") == "paid",
+                paid=str(data.get("status")).lower() == "paid",
                 currency=str(data.get("currency") or ""),
                 sku=str(item.get("sku") or item.get("item_number") or ""),
                 number=str(item.get("number") or ""),
@@ -175,7 +175,16 @@ class EasybillOrderImporter:
                 return rows
         raise EasybillApiError("Seitenlimit erreicht · Zeitraum verkleinern")
 
-    def stage(self, rows, user=None, live=False, cutoff="", money="", start=""):
+    def stage(
+        self,
+        rows,
+        user=None,
+        live=False,
+        cutoff="",
+        money="",
+        start="",
+        paid_only=False,
+    ):
         if money not in ("", "cent", "major"):
             raise ValueError("Preisformat prüfen")
         if money:
@@ -199,6 +208,7 @@ class EasybillOrderImporter:
                 "money": money,
                 "net": "line",
                 "since": start,
+                "paid_only": paid_only,
             },
         )
         run.result = sales.plan(run)[0]

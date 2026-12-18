@@ -199,6 +199,7 @@ def api(req):
                     cutoff,
                     req.POST.get("money", ""),
                     start,
+                    paid_only="paid_only" in req.POST,
                 )
                 return redirect("import_run", run.pk)
             elif action == "amazon" and form.is_valid():
@@ -221,6 +222,12 @@ def api(req):
         except (ValueError, AmazonSpApiError, EasybillApiError) as exc:
             messages.error(req, str(exc))
             stock.audit(req.user, f"API-Fehler · {exc}")
+    comparison = page(req, AmazonOrder.objects.prefetch_related("items"))
+    refs = {f"amazon:{a.amazon_order_id}": a for a in comparison}
+    for ref, pk in m.Order.objects.filter(
+        marketplace_ref__in=list(refs), void=False
+    ).values_list("marketplace_ref", "pk"):
+        refs[ref].linked = pk
     return render(
         req,
         "core/settings_api_imports.html",
@@ -230,6 +237,6 @@ def api(req):
             .defer("rows", "result")
             .order_by("-updated_at")
             .first(),
-            page_obj=page(req, AmazonOrder.objects.prefetch_related("items")),
+            page_obj=comparison,
         ),
     )

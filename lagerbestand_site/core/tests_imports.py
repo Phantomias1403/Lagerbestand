@@ -153,3 +153,26 @@ class SalesTests(TestCase):
         self.assertEqual(m.OrderItem.objects.get().net, Decimal("10"))
         self.base.refresh_from_db()
         self.assertEqual(self.base.stock, 900)
+
+    def test_paid_only_and_duplicate_reference(self):
+        def confirm(rows):
+            run = m.ImportRun.objects.create(
+                source="API",
+                rows=rows,
+                state="Vorschau",
+                options={"live": True, "paid_only": True},
+            )
+            return sales.confirm(run, automatic=True)
+
+        row = dict(
+            document="D", sku=self.base.sku, quantity="1", channel="amazon", ref="T-1"
+        )
+        confirm([row])
+        self.assertFalse(m.Order.objects.get().live)
+        confirm([{**row, "paid": True}])
+        self.base.refresh_from_db()
+        self.assertEqual(self.base.stock, 999)
+        row.update(ref="T-2", paid=True)
+        result = confirm([{**row, "document": n} for n in ("A", "B")])
+        self.assertEqual(result.result["counts"]["Klärfall"], 2)
+        self.assertEqual(m.Order.objects.count(), 1)

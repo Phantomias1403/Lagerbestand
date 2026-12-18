@@ -5,7 +5,7 @@
 <label>Auswahl<select name="only" data-value="{{ request.GET.only }}"><option value="">Alle Artikel</option><option value="buy">Nur Bedarf</option><option value="slow">Ladenhüter</option></select></label>
 <label><input name="covered" type="checkbox" value="1" {% if complete %}checked{% endif %}> Historie vollständig geprüft</label>
 <button>Berechnen</button></form>
-<p>{% if not complete %}Ohne bestätigte Kalenderabdeckung nur Mindestbestand. {% endif %}Ziel = Mindestbestand + aufgerundeter Tagesabsatz × (Lieferzeit + Zielreichweite). Mindestbestellmenge gilt bei Bedarf. Keine automatische Bestellung.</p>
+<p>{% if not complete %}Ohne bestätigte Kalenderabdeckung nur Mindestbestand. {% endif %}Ziel = Mindestbestand + aufgerundetes Produkt aus Tagesabsatz und (Lieferzeit + Zielreichweite). Mindestbestellmenge gilt bei Bedarf. Keine automatische Bestellung.</p>
 <div class="table-responsive"><table><tr><th>Artikel</th><th>Bestand / Min.</th><th>Absatz erfasst</th><th>Ø / Tag</th><th>Reichweite</th><th>Lieferzeit</th><th>Vorschlag</th></tr>
 {% for a in page_obj %}<tr><td><a href="/article/{{ a.pk }}/">{{ a.sku }}</a><br>{{ a.name }}</td><td>{{ a.stock }} / {{ a.minimum_stock }}</td><td>{{ a.sold }} {{ a.unit }}</td><td>{{ a.rate|floatformat:2|default:"–" }}</td><td>{% if a.days != None %}{{ a.days|floatformat:1 }} Tage{% elif a.slow %}Ladenhüter{% else %}–{% endif %}</td><td>{{ a.lead_days }} Tage</td><td><strong {% if a.suggest %}class="tag"{% endif %}>{{ a.suggest }} {{ a.unit }}</strong></td></tr>{% empty %}<tr><td colspan="7">Keine passenden Artikel.</td></tr>{% endfor %}</table></div>
 {% endblock %}

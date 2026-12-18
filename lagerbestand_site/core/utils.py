@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from django.conf import settings
-from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
 
 from . import models
+from .stock import sync as sync_stock_movements_for_order
 
 IMPORT_HEADER_ALIASES = {
     "artikelnummer": "sku",
@@ -53,174 +53,37 @@ def normalise_import_row(row: dict[str, str]) -> dict[str, str]:
     return normalised
 
 
-class TokenGenerator(PasswordResetTokenGenerator):
-    def _make_hash_value(self, user, timestamp):
-        return f"{user.pk}{user.password}{timestamp}"
+def category_from_sku(sku):
+    matches = [
+        c
+        for c in models.Category.objects.exclude(prefix="")
+        if sku.startswith(c.prefix)
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
-password_reset_token_generator = TokenGenerator()
+def get_default_minimum_stock(category):
+    return category.default_min_stock
 
 
-def user_management_enabled() -> bool:
-    return True
-
-
-DEFAULT_MIN_STOCK = {
-    "sticker": 1000,
-    "schal": 20,
-    "shirt": 10,
-}
-
-
-def _get_prefix_definitions() -> dict[str, tuple[models.Category, float, int]]:
-    mapping: dict[str, tuple[models.Category, float, int]] = {}
-    for category in models.Category.objects.all():
-        prefix = (category.prefix or "").strip()
-        if not prefix:
-            continue
-        mapping[prefix] = (
-            category,
-            float(category.default_price or 0),
-            int(
-                category.default_min_stock
-                or DEFAULT_MIN_STOCK.get(category.name.lower(), 0)
-            ),
-        )
-    return mapping
-
-
-def get_category_prefixes() -> dict[str, models.Category]:
-    return {prefix: cat for prefix, (cat, _, _) in _get_prefix_definitions().items()}
-
-
-def get_categories() -> list[models.Category]:
-    return list(models.Category.objects.order_by("name"))
-
-
-def category_from_sku(sku: str) -> models.Category | None:
-    sku = sku or ""
-    for prefix, category in get_category_prefixes().items():
-        if sku.startswith(prefix):
-            return category
-    return None
-
-
-def price_from_sku(sku: str) -> float | None:
-    for prefix, (category, price, _) in _get_prefix_definitions().items():
-        if sku.startswith(prefix):
-            return price
-    return None
-
-
-def get_default_price(category: models.Category) -> float:
-    return float(category.default_price or 0)
-
-
-def get_default_minimum_stock(category: models.Category) -> int:
-    return int(
-        category.default_min_stock or DEFAULT_MIN_STOCK.get(category.name.lower(), 0)
-    )
-
-
-def price_from_suffix(
-    sku: str, category: models.Category | None = None
-) -> float | None:
+def suffix(sku, category):
     category = category or category_from_sku(sku)
-    if not category:
-        return None
-
-    try:
-        article = models.Article.objects.get(sku=sku)
-    except models.Article.DoesNotExist:
-        article = None
-
-    for ending in (
-        models.EndingCategory.objects.select_related("category")
-        .prefetch_related("components")
-        .all()
-    ):
-        if sku.endswith(ending.suffix) and ending.category == category:
-            price = float(ending.price or 0)
-            multiplier = ending.csv_multiplier or 1
-            has_mix_components = False
-            if article and article.category == ending.category:
-                has_mix_components = article.mix_components.exists()
-            if not has_mix_components and ending.components.exists():
-                has_mix_components = True
-            if has_mix_components:
-                multiplier = 1
-            if multiplier and multiplier > 1:
-                price /= multiplier
-            return price
-    return None
-
-
-def csv_multiplier_from_suffix(
-    sku: str, category: models.Category | None = None
-) -> int | None:
-    category = category or category_from_sku(sku)
-    if not category:
-        return None
-
-    try:
-        article = models.Article.objects.get(sku=sku)
-    except models.Article.DoesNotExist:
-        article = None
-
-    for ending in (
-        models.EndingCategory.objects.select_related("category")
-        .prefetch_related("components")
-        .all()
-    ):
-        if sku.endswith(ending.suffix) and ending.category == category:
-            has_mix_components = False
-            if article and article.category == ending.category:
-                has_mix_components = article.mix_components.exists()
-            if not has_mix_components and ending.components.exists():
-                has_mix_components = True
-            if has_mix_components:
-                return 1
-            return ending.csv_multiplier or 1
-    return None
-
-
-def get_mix_components(
-    sku: str, category: models.Category | None = None
-) -> list[tuple[str, int]]:
-    category = category or category_from_sku(sku)
-    components: list[tuple[str, int]] = []
-
     if category:
-        try:
-            article = models.Article.objects.get(sku=sku, category=category)
-        except models.Article.DoesNotExist:
-            article = None
-        if article:
-            for comp in article.mix_components.order_by("id").all():
-                sku_value = (comp.component_sku or "").strip()
-                if not sku_value:
-                    continue
-                quantity = comp.component_quantity or 1
-                components.append((sku_value, max(1, quantity)))
-            if components:
-                return components
+        matches = [e for e in category.suffix_rules.all() if sku.endswith(e.suffix)]
+        if len(matches) == 1:
+            return matches[0]
 
-    for ending in (
-        models.EndingCategory.objects.select_related("category")
-        .prefetch_related("components")
-        .all()
-    ):
-        if sku.endswith(ending.suffix) and (
-            not category or ending.category == category
-        ):
-            for comp in ending.components.all():
-                sku_value = (comp.component_sku or "").strip()
-                if not sku_value:
-                    continue
-                quantity = comp.component_quantity or 1
-                components.append((sku_value, max(1, quantity)))
-            break
-    return components
+
+def csv_multiplier_from_suffix(sku, category=None):
+    rule = suffix(sku, category)
+    if rule:
+        return 1 if rule.components.exists() else rule.csv_multiplier
+
+
+def price_from_suffix(sku, category=None):
+    rule = suffix(sku, category)
+    if rule and rule.csv_multiplier:
+        return rule.price / (1 if rule.components.exists() else rule.csv_multiplier)
 
 
 def send_email(to: str, subject: str, template: str, context: dict) -> None:
@@ -229,8 +92,6 @@ def send_email(to: str, subject: str, template: str, context: dict) -> None:
     email.content_subtype = "html"
     email.send(fail_silently=False)
 
-
-from .stock import sync as sync_stock_movements_for_order
 
 allocate_stock_for_order = sync_stock_movements_for_order
 

@@ -120,7 +120,11 @@ def document(row, opts):
         )
     sold = day(row.get("date") or opts.get("date"))
     cutoff = day(opts.get("cutoff"))
-    live = bool(opts.get("live") and (not cutoff or (sold and sold >= cutoff)))
+    live = bool(
+        opts.get("live")
+        and (not cutoff or (sold and sold >= cutoff))
+        and (not opts.get("paid_only") or row.get("paid"))
+    )
     o = m.Order(
         order_number=doc,
         document_key="easybill:" + doc,
@@ -251,10 +255,27 @@ def plan(run, lock=False, progress=None):
     refs = {}
     api = {}
     legacy = set()
-    for old in qs.filter(
-        Q(source="Easybill") | Q(source="Altbestand")
-    ).prefetch_related("items__parts__article"):
-        if old.source == "Altbestand":
+    # Load and lock only potentially matching documents, including references
+    # to invoices with a different number.
+    api_ids = {
+        row.get("api_id")
+        for lines in groups.values()
+        for _, row in lines
+        if row.get("api_id")
+    }
+    references = {
+        f"{(row.get('channel') or opts.get('channel') or '').lower()}:{row['ref']}"
+        for lines in groups.values()
+        for _, row in lines
+        if row.get("ref")
+    }
+    identities = (
+        Q(order_number__in=list(groups))
+        | Q(api_id__in=api_ids)
+        | Q(marketplace_ref__in=references)
+    )
+    for old in qs.filter(identities).prefetch_related("items__parts__article"):
+        if old.source != "Easybill":
             legacy.add(old.order_number)
         else:
             existing[old.order_number] = old
@@ -262,6 +283,11 @@ def plan(run, lock=False, progress=None):
                 refs[old.marketplace_ref] = old.pk
             if old.api_id:
                 api[old.api_id] = old.pk
+    ref_counts = Counter()
+    for lines in groups.values():
+        first = lines[0][1]
+        if first.get("ref"):
+            ref_counts[(first.get("channel") or opts.get("channel"), first["ref"])] += 1
     ops = []
     for idx_doc, (doc, rows) in enumerate(groups.items(), 1):
         if progress and idx_doc % 50 == 0:
@@ -298,8 +324,15 @@ def plan(run, lock=False, progress=None):
             continue
         old = existing.get(doc)
         reason = ""
+        first = rows[0][1]
+        if (
+            first.get("ref")
+            and ref_counts[(first.get("channel") or opts.get("channel"), first["ref"])]
+            > 1
+        ):
+            reason = "Mehrere Dokumente mit derselben externen Bestellung"
         if doc in legacy:
-            reason = "Altauftrag prüfen"
+            reason = "Altauftrag oder manuellen Beleg prüfen"
         for key, index in ((order.api_id, api), (order.marketplace_ref, refs)):
             if key:
                 if key in index and (not old or old.pk != index[key]):
@@ -399,6 +432,12 @@ def plan(run, lock=False, progress=None):
                     currency=item.currency,
                     price=price,
                     state=status,
+                    booking="Bestandswirksam"
+                    if (old and old.live or order.live) and not reason
+                    else "Analyse / keine Buchung",
+                    sold=str(timezone.localdate(order.external_order_date))
+                    if order.external_order_date
+                    else "",
                     issue=reason or item.issue,
                     detail=detail or item.kind,
                     rule=item.rule,
@@ -442,8 +481,11 @@ def apply_sales(run, ops, user):
                 if item.tax is not None:
                     prior.tax = item.tax
                 prior.currency = prior.currency or item.currency
-                if prior.quantity != item.quantity and item.net is None:
-                    prior.net = prior.tax = prior.unit_price = None
+                if prior.quantity != item.quantity:
+                    if item.net is None:
+                        prior.net = prior.unit_price = None
+                    if item.tax is None:
+                        prior.tax = None
                 prior.quantity = item.quantity
                 if item.raw.get("line_id") and not prior.raw.get("line_id"):
                     prior.raw = {**prior.raw, "line_id": item.raw["line_id"]}

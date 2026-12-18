@@ -15,6 +15,7 @@ class Command(BaseCommand):
         p.add_argument("--since")
         p.add_argument("--overlap", type=int, default=3)
         p.add_argument("--live-from")
+        p.add_argument("--paid-only", action="store_true")
         p.add_argument("--total-net", choices=["cent", "major"], default="")
 
     def handle(self, *args, **opts):
@@ -45,6 +46,7 @@ class Command(BaseCommand):
                 cutoff=cutoff,
                 money=opts["total_net"],
                 start=start,
+                paid_only=opts["paid_only"],
             )
             sales.confirm(run, automatic=True)
             self.stdout.write(f"Lauf #{run.pk} · {len(rows)} Positionen")
