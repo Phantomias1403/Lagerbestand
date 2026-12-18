@@ -289,6 +289,7 @@ def plan(run, lock=False, progress=None):
         if first.get("ref"):
             ref_counts[(first.get("channel") or opts.get("channel"), first["ref"])] += 1
     ops = []
+    location_changes = Counter()
     for idx_doc, (doc, rows) in enumerate(groups.items(), 1):
         if progress and idx_doc % 50 == 0:
             progress("Belege geprüft", idx_doc)
@@ -410,6 +411,8 @@ def plan(run, lock=False, progress=None):
             for p in parts:
                 a = catalog.articles.get(p.article.sku)
                 summary["changes"].setdefault(a.sku, [a.stock, 0])[1] -= p.units * delta
+                if delta:
+                    location_changes[p.article_id, p.location] -= p.units * delta
             detail = ", ".join(
                 f"{p.units * item.quantity} × {p.article.sku} @ {p.location}"
                 for p in parts
@@ -432,9 +435,11 @@ def plan(run, lock=False, progress=None):
                     currency=item.currency,
                     price=price,
                     state=status,
-                    booking="Bestandswirksam"
-                    if (old and old.live or order.live) and not reason
-                    else "Analyse / keine Buchung",
+                    booking=", ".join(
+                        f"{p.article.sku} {(-delta * p.units):+d}" for p in parts
+                    )
+                    if delta and parts
+                    else "Keine Buchung",
                     sold=str(timezone.localdate(order.external_order_date))
                     if order.external_order_date
                     else "",
@@ -446,6 +451,20 @@ def plan(run, lock=False, progress=None):
             if item.issue:
                 summary["warnings"].append(
                     f"{doc} · Zeile {rows[idx][0]} · {item.issue}"
+                )
+    if location_changes:
+        balances = {
+            (b.article_id, b.location): b.quantity
+            for b in m.Balance.objects.filter(
+                article_id__in={pk for pk, _ in location_changes}
+            )
+        }
+        names = {a.pk: a.sku for a in catalog.articles.values()}
+        for key, delta in location_changes.items():
+            after = balances.get(key, 0) + delta
+            if after < 0:
+                summary["warnings"].append(
+                    f"Fehlbestand {names[key[0]]} am Ort {key[1]} · {after}"
                 )
     for sku, (have, delta) in summary["changes"].items():
         if have + delta < 0:
