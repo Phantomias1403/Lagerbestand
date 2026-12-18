@@ -88,3 +88,40 @@ class WarehouseTests(TestCase):
         self.assertEqual(self.a.stock, 970)
         self.assertEqual(self.a.balances.get(location="B").quantity, 90)
         self.assertFalse(self.a.balances.filter(location="X").exists())
+
+    def test_repeat_form_does_not_double_post(self):
+        token = stock.revision_of(self.a)
+        stock.move(self.a, "A", 1, "Wareneingang", "A", self.user, revision=token)
+        with self.assertRaises(ValueError):
+            stock.move(self.a, "A", 1, "Wareneingang", "A", self.user, revision=token)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.stock, 1001)
+
+    def test_order_form_and_completion(self):
+        self.client.force_login(self.user)
+        data = dict(
+            order_number="TEST123",
+            status="offen",
+            marketplace="etsy",
+            **{
+                "items-TOTAL_FORMS": "1",
+                "items-INITIAL_FORMS": "0",
+                "items-0-sku": "T",
+                "items-0-quantity": "3",
+                "items-0-returned": "0",
+                "items-0-unit_price": "2.50",
+                "items-0-currency": "EUR",
+            },
+        )
+        response = self.client.post("/orders/new/", data)
+        self.assertEqual(response.status_code, 302)
+        o = m.Order.objects.get(order_number="TEST123")
+        data.update(
+            status="abgeschlossen",
+            revision=o.updated_at.isoformat(),
+            **{"items-0-id": o.items.get().pk, "items-INITIAL_FORMS": "1"},
+        )
+        response = self.client.post(f"/orders/{o.pk}/edit/", data)
+        self.assertEqual(response.status_code, 302)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.stock, 997)

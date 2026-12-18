@@ -110,3 +110,46 @@ class SalesTests(TestCase):
             rows.append(row)
         self.run_import(rows)
         self.assertEqual(m.OrderItem.objects.count(), 11665)
+
+    def test_credit_conflict_boundary_and_recheck(self):
+        other = m.Article.objects.create(sku="SECOND", category=self.cat)
+        row = self.rows[1].copy()
+        row[3] = other.sku
+        conflict = self.run_import([self.rows[0], row], True)
+        item = conflict.items.get()
+        self.assertIn("Beide", item.issue)
+        stock.sync(item.order, refresh=True)
+        self.assertFalse(item.movements.exists())
+        row[2] = "-1"
+        row[5] = "G-1"
+        row[13] = "-5"
+        credit = self.run_import([self.rows[0], row], True)
+        self.assertEqual(credit.items.get().kind, "Gutschrift")
+        self.assertFalse(m.Movement.objects.exists())
+        row = self.rows[1].copy()
+        row[5] = "CUT"
+        cut = self.run_import([self.rows[0], row], True, cutoff="2026-03-01")
+        self.assertFalse(cut.items.get().order.live)
+
+    def test_api_complements_csv(self):
+        from .easybill import normalize
+
+        self.run_import(self.rows[:2], True)
+        rows = normalize(
+            dict(
+                type="INVOICE",
+                number="DEMO-01",
+                id=4,
+                document_date="2026-02-04",
+                items=[dict(id=100, number="TEST-A50", quantity=2)],
+            )
+        )
+        run = m.ImportRun.objects.create(
+            source="API", rows=rows, state="Vorschau", options={"live": True}
+        )
+        sales.confirm(run, automatic=True)
+        self.assertEqual(m.Order.objects.count(), 1)
+        self.assertEqual(m.Order.objects.get().api_id, "4")
+        self.assertEqual(m.OrderItem.objects.get().net, Decimal("10"))
+        self.base.refresh_from_db()
+        self.assertEqual(self.base.stock, 900)
