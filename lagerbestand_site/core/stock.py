@@ -351,12 +351,41 @@ def sync(order, user=None, *, refresh=False, run=None, reason="Bestellung"):
     )
 
 
+def overlapping_count(count):
+    """A later confirmation supersedes the shared snapshot, even at delta zero."""
+    return (
+        m.Stocktake.objects.filter(
+            completed__gte=count.created_at,
+            lines__balance_id__in=count.lines.values("balance_id"),
+        )
+        .exclude(pk=count.pk)
+        .order_by("completed")
+        .first()
+    )
+
+
 @transaction.atomic
 def finish_count(stocktake, user):
     require(user, "correct_stock")
     count = m.Stocktake.objects.select_for_update().get(pk=stocktake.pk)
     if count.completed:
         raise ValueError("Inventur bereits abgeschlossen")
+    # Serialize overlapping lists before checking which one was booked first.
+    ids = count.lines.values("balance__article_id")
+    articles = list(
+        m.Article.objects.select_for_update().filter(pk__in=ids).order_by("pk")
+    )
+    if (
+        not articles
+        or any(not article.active for article in articles)
+        or (m.ArticleMixComponent.objects.filter(article_id__in=ids).exists())
+    ):
+        raise ValueError("Nur aktive physische Artikel zählen · Liste neu erstellen")
+    other = overlapping_count(count)
+    if other:
+        raise ValueError(
+            f"Überschneidung mit Inventur #{other.pk} · Liste neu erstellen"
+        )
     entries = []
     for line in count.lines.select_related("balance"):
         if line.actual is None:

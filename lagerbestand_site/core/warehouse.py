@@ -182,7 +182,14 @@ def inventory(req, pk=None):
                     qs = qs.filter(location=location)
                 if category:
                     qs = qs.filter(article__category__name=category)
-                balances = list(qs.order_by("location", "article__sku"))
+                # Wait for concurrent corrections before freezing quantities.
+                balances = list(
+                    m.Balance.objects.select_for_update()
+                    .filter(pk__in=qs.values("pk"))
+                    .prefetch_related("article")
+                    .order_by("pk")
+                )
+                balances.sort(key=lambda b: (b.location, b.article.sku))
                 if not balances:
                     raise ValueError("Keine passenden Lagerplätze")
                 take = m.Stocktake.objects.create(
