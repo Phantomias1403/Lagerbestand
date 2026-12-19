@@ -1,0 +1,45 @@
+{% extends 'core/base.html' %}
+{% block title %}Einzelpositionen abgleichen{% endblock %}
+{% block content %}
+<a href="{% url 'import_run' run.pk %}">← Sammelposten #{{ run.pk }}</a>
+<div class="bar">
+  <h1>Einzelpositionen abgleichen</h1>
+  {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Auswahl als CSV</a>{% endif %}
+</div>
+<p>{{ run.filename }} · {% if book %}<a href="{% url 'cancellations' book.pk %}">Stornos im Ausgangsbuch #{{ book.pk }} prüfen →</a>{% else %}Kein Ausgangsbuch verknüpft. Stornos aus dem Buch werden nicht geprüft.{% endif %}</p>
+<div class="metrics">
+  <a href="{% url 'position_check' run.pk %}"><small>Easybill-Belege im System</small><strong>{{ found }} / {{ total }}</strong></a>
+  <a href="?status=Passend"><small>Passende Sammelzeilen</small><strong>{{ matched }} / {{ run.rows|length }}</strong></a>
+  <a href="?status=Abweichung"><small>Abweichungen</small><strong>{{ difference }}</strong></a>
+  <a href="?status=Zusätzlich"><small>Zusätzliche SKU je Beleg</small><strong>{{ extra }}</strong></a>
+</div>
+{% if not found %}<p class="notice">Für diese Belegnummern liegen keine Easybill-Bestellungen vor. Zuerst Einzelpositionen per CSV oder API importieren. Für historische Daten den Analysemodus verwenden.</p>{% endif %}
+<p>Verglichen werden Paketanzahl und Nettosumme je Verkaufs-SKU über alle genannten Belege. Beide Werte stehen jeweils in der Reihenfolge <b>Sammelposten / Einzelpositionen</b>. Der Vergleich ändert weder Umsatz noch Bestand.</p>
+<form class="filters">
+  <input name="q" value="{{ request.GET.q }}" placeholder="SKU oder Beleg" aria-label="SKU oder Beleg">
+  <select name="status" aria-label="Ergebnis" data-value="{{ request.GET.status }}">
+    <option value="">Alle Ergebnisse</option>
+    {% for k,n in counts.items %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+  </select>
+  <button>Filtern</button><a href="{% url 'position_check' run.pk %}">Zurücksetzen</a>
+</form>
+<p>{{ page_obj.paginator.count }} Treffer</p>
+<div class="table-responsive">
+  <table>
+    <thead><tr><th>SKU / Art</th><th>Belege</th><th class="num">Pakete</th><th class="num">Netto</th><th>Ergebnis</th></tr></thead>
+    <tbody>{% for r in page_obj %}
+      <tr>
+        <td><b>{{ r.sku|default:r.kind }}</b>{% if r.i %}<br><small>Zeile {{ r.i }} · {{ r.title }}</small>{% endif %}</td>
+        <td><details><summary>{{ r.docs|length }}{% if r.missing %} · {{ r.missing|length }} ohne Treffer{% endif %}</summary>
+          {% for doc,pk,missing in r.links %}
+            <div>{% if pk %}<a href="{% url 'order_detail' pk %}">{{ doc }}</a>{% if missing %} · SKU fehlt{% endif %}{% else %}{{ doc }} · fehlt{% endif %}</div>
+          {% endfor %}
+        </details></td>
+        <td class="num">{% if r.i %}{{ r.quantity }}{% else %}–{% endif %} / {{ r.actual_qty|default:"–" }}</td>
+        <td class="num">{{ r.expected|floatformat:2|default:"–" }} / {{ r.actual|floatformat:2|default:"–" }} {{ r.currency }}</td>
+        <td><span class="{% if r.status == 'Passend' %}tag{% else %}bad{% endif %}">{{ r.status }}</span>{% if r.reason %}<br><small>{{ r.reason }}</small>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5">Keine Positionen für diese Auswahl.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

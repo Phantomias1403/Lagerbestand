@@ -1,6 +1,39 @@
 # Prüfbericht zur Lagerverwaltung
 
-Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Der reale Easybill-Export lag nicht vor.
+Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Ein bereitgestelltes Easybill-Rechnungsausgangsbuch und der zugehörige zusammengefasste Rechnungspostenexport wurden lokal geprüft. Die Originaldaten sind nicht Teil des Repositorys.
+
+## Stornos und Abgleich mit Einzelpositionen
+
+- Beide bereitgestellten Exporte erneut gemeinsam im Arbeitsspeicher geprüft. Der Vergleich der Belegnummern ist vollständig. Die Stornoansicht findet einen möglichen Ersatz. Eine fachliche Bestätigung steht aus. Ohne zusätzliche Detaildaten wird keine Sammelzeile als passend zu Einzelpositionen ausgewiesen. Beide Prüflisten lassen sich ohne Buchung öffnen und exportieren.
+- 16 zusätzliche Tests mit künstlichen Daten decken unter anderem die einmalige Zuordnung einer Ersatzrechnung, veraltete Eingaben, Berechtigungen, Filter, lange Beleglisten und Rundung ab. Der wiederholte Einzelimport von zwei Rechnungen mit zusammen drei 50er-Paketen liefert im Abgleich drei Pakete und keine Doppelzählung.
+- In Chromium mit fiktiven Daten eine [Ersatzrechnung bestätigt und den Verlauf geöffnet](screenshots/stornos.png), im [Positionsabgleich](screenshots/positionsabgleich.png) Belege aufgeklappt, nach Abweichung und Beleg gefiltert und beide CSV-Downloads geprüft. Kein horizontaler Seitenüberlauf bei 1440 × 960, 1024 × 960 und 390 × 844. `check_stock` bestätigt die Testbestände.
+- PostgreSQL 16 bestand alle 89 Anwendungstests. SQLite bestand 88 Tests einschließlich Upgrade, zwei Paralleltests sind PostgreSQL vorbehalten. `check` und `makemigrations --check --dry-run` ohne Befund. Für den Prüfverlauf ist [Migration 0008](UPGRADE.md) nötig.
+- Der Abgleich mit echten Einzelpositionen und produktiven Artikelregeln sowie der Live-Test der API stehen weiterhin aus.
+
+## Vorheriger Stand mit zusammengefassten Rechnungsposten
+
+- Beide Originaldateien mit einem authentifizierten Django-Testclient gegen SQLite im Arbeitsspeicher geprüft. Bei den Belegnummern gab es in keiner Richtung Lücken. Die Beträge der beiden Exporte unterscheiden sich geringfügig. Die Anwendung zeigt die Differenzen und betroffene Beleggruppen. Eine genaue Einzelaufteilung ist im gelieferten Format nicht enthalten.
+- Upload des Buchs und erneute Auswahl aus dem Verlauf, alle Seiten, Filter für fehlende SKUs, Mengenabweichungen und Stornos, CSV-Export, Wiederholung und abgewiesene Buchungsversuche geprüft. Es wurden weder Artikel noch Aufträge oder Bewegungen angelegt. Die Einzelpostenlogik bleibt für echte Belegpositionen separat verfügbar.
+- Acht neue automatisierte Tests mit fiktiven Daten, darunter lange Nummernlisten, Beträge mit mehr als sechs Nachkommastellen, nicht zusammenpassende Dateien, doppelte Belegnummern innerhalb einer Zeile, Rollenrechte und erneuter Import.
+- In Chromium [Sammelposten](sammelposten.csv) und [Ausgangsbuch](ausgangsbuch.csv) hochgeladen, Gruppenauswahl, Filter, Export und erneute Buchauswahl geprüft. [Screenshot der Auswertung](screenshots/sammelposten.png) bei 1440 × 960 sowie Überlaufprüfung bei 1024 × 844 und 390 × 844. Die Bestellliste blieb leer und `check_stock` bestätigte die bestehenden Testbestände.
+- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 72 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. Unter PostgreSQL 16 liefen alle 73 Anwendungstests einschließlich Paralleltests im isolierten Compose-Projekt erfolgreich. `check` und `makemigrations --check --dry-run` ohne Befund.
+
+## Vorheriger Stand mit Rechnungsausgangsbuch
+
+- Originaldatei über den authentifizierten Django-Testclient gegen SQLite im Arbeitsspeicher verarbeitet. Summen für Netto, die ausgewiesene Steuerspalte und Brutto gegen die Schlusszeile geprüft. Stornos, verschiedene Titelformate, fehlende Titel und eine Centabweichung erkannt. Kundenname, Adresse und Titel wurden im gespeicherten Lauf auf Abwesenheit geprüft. Keine echten Geschäftsdaten oder Dateiauszüge in den Testdateien.
+- Direktimport, Kanalfilter, Seitenwechsel, Abgleichsexport, Schutz vor versehentlichem Artikelimport und fehlende Bestandswirkung geprüft. Für die Kombination mit simulierten Rechnungsposten wurden sowohl der direkte Zweitupload als auch die Auswahl aus dem Verlauf getestet. Nur die eindeutig zugeordnete Testposition wurde einmal gebucht. Der Stornofall blieb gesperrt.
+- Mit [fiktivem Ausgangsbuch](ausgangsbuch.csv) in Chromium den [Abgleich](screenshots/ausgangsbuch.png) einschließlich Datumsauswertung, Filter, CSV-Download, Bestätigung und Bestelldetail geprüft. Bei 1440 × 960 visuell geprüft, bei 1024 × 844 und 390 × 844 ohne horizontale Seitenüberläufe. Anschließend meldete `check_stock` keine Differenzen.
+- Neun weitere Regressionstests. Im Projektstamm ergab `python lagerbestand_site/manage.py test` unter SQLite 64 bestandene Tests und zwei übersprungene Paralleltests. PostgreSQL 16 im isolierten Compose-Projekt ergab mit `python manage.py test` 65 bestandene Anwendungstests einschließlich beider Paralleltests. Die separate Upgradeprüfung lief im SQLite-Lauf. Django-Systemprüfung und Migrationsabgleich ohne Befund. Aktueller Code und Testdatei wurden in das temporäre Testverzeichnis des bestehenden Images übertragen.
+- Die neue Migration `0007_tiktok_channel` ergänzt eine Kanalauswahl. Sie führt keine Umschreibung vorhandener Belege durch. [Update-Plan](UPDATEPLAN.md) und [Upgradeplan](UPGRADE.md) vor dem Wechsel beachten.
+
+## Folgeprüfung für Zähllisten und Belegabgleich
+
+Im Anschluss an die erste Ausbaustufe wurden 14 Tests ergänzt. Die folgenden Zahlen dokumentieren den Zwischenstand vor dem Rechnungsausgangsbuch.
+
+- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 55 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. `check` und `makemigrations --check --dry-run` waren ohne Befund. Für diese Zwischenstufe war keine zusätzliche Datenbankmigration nötig.
+- PostgreSQL 16 im isolierten Compose-Projekt mit `python manage.py test` ergab 56 bestandene Anwendungstests. Bei zwei gleichzeitig bestätigten Zähllisten für denselben Artikel am selben Ort wurde nur eine Korrektur gebucht. Der erste Containerlauf konnte die alte Beispieldatei wegen ihrer Dateirechte nicht lesen. Der erfolgreiche Lauf verwendete den aktuellen Quellcode samt Beispieldatei unter dem Anwendungsbenutzer in einem temporären Verzeichnis des Testcontainers.
+- Chromium mit Playwright bei 1440 × 960 sowie Überlaufprüfung bei 1024 × 844 und 390 × 844. Die [Inventur-CSV](screenshots/inventur-csv.png) mit negativer Zählung wurde vollständig zurückgewiesen. Die korrigierte Datei mit drei Zahlen ergab zwei Abweichungen. Bei ungespeicherten Eingaben war die Bestätigung gesperrt. Nach Bestätigung waren Journal und Bestände laut `check_stock` konsistent.
+- Der [Belegabgleich](screenshots/belegabgleich.png) mit den beiden fiktiven Dateien [Rechnungsposten](easybill.csv) und [Belegdaten](belege.csv) ergab drei Treffer bei vier Dokumenten. Vorschau erneuert, im Analysemodus übernommen und erneut geprüft. Die vorhandenen Belege wurden erkannt. Automatisierte Tests prüfen zudem Konflikte, nicht passende Nummern, Stichtag und die Bestätigung aus einem veralteten Browserfenster.
 
 ## Was sich am Datenbestand ändert
 
@@ -8,7 +41,7 @@ Der [Befund vor der Migration](UPGRADE.md) beschreibt die Fehler der bisherigen 
 
 CSV und API benutzen denselben Belegabgleich. Die Vorschau zeigt je Position die Wirkung oder den Grund für die ausbleibende Buchung. Unbekannte SKUs bleiben zur Klärung erhalten. Amazon dient separat zum Abgleich. Der Artikelimport hat eigene Regeln für Pflichtfelder und leere Werte. [Bedienung, Zuordnung und Formeln](../README.md) erläutern die Entscheidungen im Detail.
 
-## Ausgeführte Prüfungen
+## Prüfungen der ersten Ausbaustufe
 
 | Umgebung und Aufruf | Ergebnis |
 | --- | --- |

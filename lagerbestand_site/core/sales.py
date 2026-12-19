@@ -12,8 +12,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import models as m
-from . import stock
-from .csvio import day, import_articles, integer, mapped, master_plan, number
+from . import grouped, invoice_book, stock
+from .csvio import SALES, day, import_articles, integer, mapped, master_plan, number
 
 
 def fingerprint(data):
@@ -25,7 +25,7 @@ def fingerprint(data):
 def amount(raw, mode, quantity, units, style):
     if not mode:
         return None
-    value = number(raw, style)
+    value = number(raw, style, precision=16)
     if value is None:
         return None
     if mode == "package":
@@ -34,6 +34,9 @@ def amount(raw, mode, quantity, units, style):
         if not units:
             return None
         value *= units * quantity
+    # Keep the original value in item.raw and round only at the model boundary.
+    if value.as_tuple().exponent < -6 and abs(value) < 10**14:
+        value = value.quantize(Decimal("0.000001"))
     if abs(value) >= 10**14:
         raise ValueError("Zeilenwert zu groß")
     return value
@@ -108,6 +111,10 @@ def line(row, options, catalog):
 
 def document(row, opts):
     doc = row.get("document", "")
+    if "," in doc:
+        raise ValueError(
+            "Mehrere Belege in einer Zeile · als Sammelposten neu hochladen"
+        )
     if not doc or len(doc) > 100:
         raise ValueError("Dokumentennummer fehlt oder ist zu lang")
     channel = (row.get("channel") or opts.get("channel") or "unbekannt").lower()
@@ -212,7 +219,44 @@ def match(old, order, lines):
     return pairs
 
 
+def supplement_groups(groups, supplement, summary):
+    """Enrich existing invoices only. Disagreement blocks confirmation."""
+    records = supplement["records"]
+    matches = records.keys() & groups.keys()
+    summary["coverage"] = {
+        "matched": len(matches),
+        "missing": len(groups) - len(matches),
+        "unused": len(records) - len(matches),
+    }
+    if not matches:
+        summary["errors"].append(
+            "Belegdatei · keine übereinstimmenden Dokumentennummern"
+        )
+    for doc, positions in groups.items():
+        if doc not in records:
+            continue
+        for i, row in positions:
+            for field, value in records[doc].items():
+                current = row.get(field)
+                if current:
+                    if field == "channel":
+                        current = current.lower()
+                    elif field == "date":
+                        try:
+                            current = day(current).isoformat()
+                        except ValueError:
+                            pass  # The document validator also reports invalid dates.
+                    if current != value:
+                        summary["errors"].append(
+                            f"{doc} · Zeile {i} · {SALES[field]} widerspricht der Belegdatei"
+                        )
+                        continue
+                row[field] = value
+
+
 def plan(run, lock=False, progress=None):
+    if run.source in {grouped.SOURCE, invoice_book.SOURCE}:
+        raise ValueError("Auswertungen sind keine Lagerbuchungen")
     opts = run.options
     summary = {
         "counts": Counter(),
@@ -248,6 +292,9 @@ def plan(run, lock=False, progress=None):
     groups = defaultdict(list)
     for i, r in enumerate(mapped(run), 2):
         groups[r.get("document", "")].append((i, r))
+    checks = opts.get("supplement", {}).get("checks")
+    if opts.get("supplement"):
+        supplement_groups(groups, opts["supplement"], summary)
     qs = m.Order.objects.order_by("pk")
     if lock:
         qs = qs.select_for_update()
@@ -325,6 +372,11 @@ def plan(run, lock=False, progress=None):
             continue
         old = existing.get(doc)
         reason = ""
+        if checks is not None:
+            if doc in checks:
+                reason = invoice_book.mismatch(checks[doc], [item for item, _ in lines])
+            elif opts.get("live"):
+                reason = "Im gewählten Ausgangsbuch nicht enthalten"
         first = rows[0][1]
         if (
             first.get("ref")
@@ -427,6 +479,8 @@ def plan(run, lock=False, progress=None):
                 dict(
                     i=rows[idx][0],
                     doc=doc,
+                    channel=order.get_marketplace_display(),
+                    reference=first.get("ref", ""),
                     sku=item.sku,
                     title=item.description,
                     original=[item.raw.get("sku", ""), item.raw.get("number", "")],

@@ -89,6 +89,9 @@ Im Django-Admin Gruppen einrichten und bestehende Konten zuweisen. Ein angemelde
 | Varianten, Mixe | manage_rules |
 | Kategorien und Endungen | manage_rules, view_finance |
 | CSV und API | manage_imports, view_finance, für Bestandskorrekturen im Stamm zusätzlich correct_stock |
+| Stornos und Positionsabgleich ansehen | manage_imports, view_finance |
+| Stornoprüfung dokumentieren oder erneut öffnen | manage_imports, view_finance, add_cancellationreview |
+| Prüflisten exportieren | manage_imports, view_finance, export_data |
 | CSV-Export | export_data, view_finance |
 | Anwendungssicherung | manage_backup, view_finance |
 | Aktivitäten | view_activitylog |

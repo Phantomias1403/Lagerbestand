@@ -1,0 +1,107 @@
+{% extends 'core/base.html' %}
+{% block title %}Sammelposten{% endblock %}
+{% block content %}
+<a href="{% url 'sales_import' %}">← Easybill-Importe</a>
+<div class="bar">
+  <h1>Rechnungsposten nach SKU</h1>
+  <a class="btn" href="{% url 'position_check' run.pk %}">Einzelpositionen abgleichen</a>
+  {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Auswahl als CSV</a>{% endif %}
+</div>
+<p>#{{ run.pk }} · {{ run.filename }} · {{ run.created_at }}</p>
+<p class="notice">Zeilen mit mehreren Belegen · {{ multiple }}. Jede Menge und jeder Betrag zählt einmal. Die Datei erzeugt keine Bestellungen, Lagerbewegungen oder zusätzlichen Dashboard-Umsätze.</p>
+<div class="metrics">
+  <div><small>Belegnummern</small><strong>{{ documents }}</strong></div>
+  <div><small>Verschiedene SKUs</small><strong>{{ skus }}</strong></div>
+  <div><small>Menge mit SKU</small><strong>{{ quantity }}</strong></div>
+  <a href="?mode=missing#posten"><small>Zeilen ohne SKU</small><strong>{{ without }}</strong></a>
+  <a href="?mode=different#posten"><small>Menge ≠ Belegzahl¹</small><strong>{{ different }}</strong></a>
+</div>
+<p class="muted">¹ Anzahl der SKU-Zeilen mit abweichender Menge. Verkaufsmenge und physischer Bestand können sich durch Packungen oder Mixe unterscheiden.</p>
+<section>
+  <div class="bar">
+    <h2>Summen der gesamten Datei</h2>
+    {% if book %}<a href="{% url 'import_run' book.pk %}">Ausgangsbuch #{{ book.pk }} öffnen →</a>{% endif %}
+  </div>
+  {% if comparison %}
+    <p>Belegdaten im Buch · {{ comparison.first_date }} bis {{ comparison.last_date }}</p>
+    <p>{{ comparison.matched }} gemeinsame Belegnummern · {{ comparison.missing|length }} nur in den Posten · {{ comparison.unused|length }} nur im Buch · {{ comparison.stornos }} Stornos im Buch</p>
+    {% if comparison.missing or comparison.unused %}
+      <details class="notice warning"><summary>Unterschiedliche Belegmengen · Summen nur bedingt vergleichbar</summary>
+        <p>Nur in den Posten · {{ comparison.missing|join:", "|default:"–" }}</p>
+        <p>Nur im Buch · {{ comparison.unused|join:", "|default:"–" }}</p>
+      </details>
+    {% endif %}
+    <div class="table-responsive"><table>
+      <thead><tr><th>Betrag</th><th class="num">Rechnungsposten</th><th class="num">Ausgangsbuch</th><th class="num">Differenz</th></tr></thead>
+      <tbody>{% for currency, values in comparison.differences.items %}
+        {% for label,left,right,delta in values %}<tr>
+          <td>{{ label }} · {{ currency }}</td><td class="num">{{ left|floatformat:2 }}</td>
+          <td class="num">{{ right|floatformat:2 }}</td>
+          <td class="num"><strong {% if delta %}class="text-danger"{% endif %}>{{ delta|floatformat:2 }}</strong></td>
+        </tr>{% endfor %}
+      {% endfor %}</tbody>
+    </table></div>
+    <p class="muted">Differenz = Posten minus Buch. Brutto der Posten ist Netto plus Steuer. Erst nach dem Summieren auf Cent gerundet. EK und Rohgewinn sind ungeprüfte Quellwerte.</p>
+    <details>
+      <summary>Bruttoabgleich · {{ comparison.aligned }} von {{ comparison.groups|length }} Gruppen auf den Cent gleich</summary>
+      <p>Zeilen mit gemeinsamen Belegen bilden eine Gruppe. So wird auch gemeinsamer Versand einmal gezählt. Der Gruppenvergleich belegt keine Einzelverteilung.</p>
+      {% for g in comparison.groups %}
+        <div><a href="?group={{ forloop.counter }}#posten">Gruppe {{ forloop.counter }}</a> · {{ g.docs }} Belege · {{ g.positions }} Posten · {{ g.status }}{% for cur,diff in g.deltas.items %} <strong class="bad">{{ diff|floatformat:2 }} {{ cur }}</strong>{% endfor %}</div>
+      {% endfor %}
+    </details>
+  {% else %}
+    {% for currency,v in totals.items %}<p>{{ currency }} · Netto {{ v.net|floatformat:2 }} · Steuer {{ v.tax|floatformat:2 }} · Brutto {{ v.gross|floatformat:2 }}</p>{% endfor %}
+  {% endif %}
+  <details {% if not book %}open{% endif %}>
+    <summary>{% if book %}Ausgangsbuch wechseln{% else %}Mit Rechnungsausgangsbuch vergleichen{% endif %}</summary>
+    <form method="post" class="filters" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="revision" value="{{ run.updated_at.isoformat }}">
+      {% if books %}
+        <label>Aus dem Verlauf<select name="book"><option value="">Bitte wählen</option>
+          {% for b in books %}<option value="{{ b.pk }}">#{{ b.pk }} · {{ b.filename }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+      <label>Ausgangsbuch hochladen<input type="file" name="file" accept=".csv,text/csv"></label>
+      <button name="action" value="compare">Dateien vergleichen</button>
+    </form>
+  </details>
+</section>
+<h2 id="posten">Posten prüfen{% if request.GET.group %} · Gruppe {{ request.GET.group }}{% endif %}</h2>
+<p class="muted">Die Auflösung zeigt die aktuell gepflegten Regeln. Preise je Basiseinheit sind rechnerische Durchschnittswerte. Zeilen mit Stornobezug enthalten die exportierte Gesamtmenge.</p>
+<form class="filters" action="#posten">
+  <input name="q" placeholder="SKU, Beschreibung oder Beleg" aria-label="Suche in den Posten" value="{{ request.GET.q }}">
+  {% if request.GET.group %}<input type="hidden" name="group" value="{{ request.GET.group }}">{% endif %}
+  <select name="mode" data-value="{{ request.GET.mode }}" aria-label="Zeilenauswahl">
+    <option value="">Alle Zeilen</option><option value="issue">Zuordnung prüfen</option><option value="missing">Ohne SKU</option>
+    <option value="multiple">Mehrere Belege</option><option value="different">Menge ≠ Belegzahl bei SKU</option>
+    {% if book %}<option value="cancel">Mit Stornobezug</option>{% endif %}
+  </select>
+  <button>Filtern</button><a href="{% url 'import_run' run.pk %}#posten">Zurücksetzen</a>
+</form>
+<p>{{ page_obj.paginator.count }} von {{ lines|length }} Zeilen</p>
+<div class="table-responsive">
+  <table>
+    <thead><tr><th>SKU / Beschreibung</th><th>Menge</th><th>Belege</th><th class="num">Netto</th><th>Auflösung</th></tr></thead>
+    <tbody>{% for line in page_obj %}
+      <tr>
+        <td><b>{{ line.sku|default:line.kind }}</b><br><small>{{ line.title }}</small>
+          <details><summary>Originalwerte · Zeile {{ line.i }}</summary>
+            {% for key,value in line.raw.items %}<div>{{ key }} · {{ value|default:"–" }}</div>{% endfor %}
+          </details>
+        </td>
+        <td>{{ line.quantity }}</td>
+        <td><details><summary>{{ line.docs|length }}</summary>{{ line.docs|join:", " }}</details>
+          {% if line.group %}<small>Gruppe {{ line.group }}</small>{% endif %}
+          {% if line.stornos %}<br><span class="bad">Storno · {{ line.stornos }}</span>{% endif %}
+        </td>
+        <td class="num">{{ line.net|floatformat:2 }} {{ line.currency }}{% if line.price != None %}<br><small>je Einheit {{ line.price|floatformat:6 }}</small>{% endif %}</td>
+        <td>{% if line.issue %}<span class="bad">{{ line.issue }}</span>
+          {% if line.sku and perms.core.manage_rules %}<br><a href="{% url 'rules' %}?test={{ line.sku|urlencode }}">SKU prüfen</a>{% endif %}
+          {% elif line.parts %}{% for sku,n,unit in line.parts %}<div>{{ n }} × {{ sku }} ({{ unit }})</div>{% endfor %}<small>{{ line.rule }}</small>
+          {% else %}Keine Lagerwirkung{% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="5">Keine passenden Zeilen.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

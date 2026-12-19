@@ -2,7 +2,7 @@
 <div class="bar"><h1>{% if master %}Artikel-CSV{% else %}Easybill-Importe{% endif %}</h1>
 {% if master %}<a href="/easybill/">Zu den Rechnungsposten →</a>{% else %}<a href="/import/">Zum Artikelstamm →</a>{% endif %}</div>
 <section><h2>1 · Datei auswählen</h2>
-<p>{% if master %}Leere Spalten lassen vorhandene Werte unverändert. Absolute Bestände werden als Differenz gebucht.{% else %}Rechnungsposten als CSV. Vor der Bestätigung werden keine Bestände verändert.{% endif %}</p>
+<p>{% if master %}Leere Spalten lassen vorhandene Werte unverändert. Absolute Bestände werden als Differenz gebucht.{% else %}<strong>Rechnungsausgangsbuch</strong> für Umsätze, Stornos und den Belegabgleich. <strong>Rechnungsposten</strong> für SKUs und Mengen. Zeilen mit mehreren Dokumentennummern werden als Sammelposten ausgewertet. Der Dateityp wird automatisch erkannt. Vor der Bestätigung werden keine Bestände verändert.{% endif %}</p>
 <form method="post" class="filters" enctype="multipart/form-data">{% csrf_token %}<input required type="file" name="file" accept=".csv,.txt,.tsv"><button>Spalten erkennen</button><progress hidden></progress></form></section>
 <h2>Importverlauf</h2><div class="table-responsive"><table><tr><th>Lauf</th><th>Quelle</th><th>Datum</th><th>Status</th><th>Verantwortlich</th></tr>
 {% for r in page_obj %}<tr><td><a href="/imports/{{ r.pk }}/">#{{ r.pk }} · {{ r.filename }}</a></td><td>{{ r.source }}</td><td>{{ r.created_at }}</td><td>{{ r.state }}</td><td>{{ r.user|default:"System" }}</td></tr>{% empty %}<tr><td colspan="5">Noch keine Läufe.</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -1,0 +1,94 @@
+{% extends 'core/base.html' %}
+{% block title %}Rechnungsausgangsbuch{% endblock %}
+{% block content %}
+<a href="{% url 'sales_import' %}">← Easybill-Importe</a>
+<div class="bar">
+  <h1>Rechnungsausgangsbuch</h1>
+  {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Abgleich als CSV</a>{% endif %}
+</div>
+<p>#{{ run.pk }} · {{ run.filename }} · {{ run.created_at }}</p>
+<p class="notice">Auswertung dieser Datei einschließlich Stornos. Keine Lagerbuchung und keine zusätzlichen Umsätze im Dashboard. Für Artikelmengen <a href="{% url 'sales_import' %}">Rechnungsposten importieren</a> und dieses Buch als Ergänzung wählen.</p>
+<form class="filters">
+  <input name="q" placeholder="Beleg oder Referenz" aria-label="Beleg oder Referenz" value="{{ request.GET.q }}">
+  {% include 'core/date_filters.html' with channels_list=sources %}
+  <select name="kind" aria-label="Belegart" data-value="{{ request.GET.kind }}">
+    <option value="">Alle Belegarten</option><option value="INVOICE">Rechnung</option><option value="STORNO">Storno</option>
+  </select>
+  <select name="state" aria-label="Abgleich" data-value="{{ request.GET.state }}">
+    <option value="">Alle Status</option>{% for s in states %}<option>{{ s }}</option>{% endfor %}
+  </select>
+  <button>Filtern</button>
+</form>
+<div class="bar">
+  <small>{{ page_obj.paginator.count }} Buchungszeilen in der Auswahl</small>
+  <a href="{% url 'import_run' run.pk %}">Filter zurücksetzen</a>
+</div>
+<div class="metrics">
+  <div><small>Rechnungen</small><strong>{{ invoices }}</strong></div>
+  <a href="{% url 'cancellations' run.pk %}"><small>Stornos prüfen →</small><strong>{{ cancelled }}</strong></a>
+  <a href="{% querystring state='Prüfen' page=None %}"><small>Zeilen zur Prüfung</small><strong>{{ issues }}</strong></a>
+  {% for cur, t in totals.items %}
+    <div><small>Netto · {{ cur }}</small><strong>{{ t.net|floatformat:2 }}</strong></div>
+    <div><small>Steuer · {{ cur }}</small><strong>{{ t.tax|floatformat:2 }}</strong>{% if t.missing_tax %}<small>{{ t.missing_tax }} ohne Angabe</small>{% endif %}</div>
+    <div><small>Brutto · {{ cur }}</small><strong>{{ t.gross|floatformat:2 }}</strong></div>
+  {% endfor %}
+</div>
+{% for cur,t in totals.items %}
+<p class="muted">{{ cur }} · {% if cur in run.options.checked %}Dateisumme geprüft{% else %}Keine Kontrollsumme{% endif %}{% if t.rounding %} · {{ t.rounding }} mit Centdifferenz{% endif %}. Brutto laut Beleg. Rohgewinn wird nicht als Gewinn gewertet.</p>
+{% endfor %}
+<details>
+  <summary>Netto nach Vertriebskanal</summary>
+  <div class="table-responsive"><table>
+    <thead><tr><th>Kanal laut Titel</th><th>Rechnungen</th><th>Stornos</th><th class="num">Netto</th></tr></thead>
+    <tbody>{% for pair, c in channels %}
+      <tr><td>{{ pair.1|capfirst }}</td><td>{{ c.invoices }}</td><td>{{ c.cancelled }}</td><td class="num">{{ c.net|floatformat:2 }} {{ pair.0 }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</details>
+<details {% if request.GET.group %}open{% endif %}>
+  <summary>Umsatz nach Belegdatum</summary>
+  <div class="actions">
+    <a class="btn subtle btn-sm" href="{% querystring group='day' page=None %}">Tag</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='week' page=None %}">Woche</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='month' page=None %}">Monat</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='year' page=None %}">Jahr</a>
+  </div>
+  <div class="table-responsive"><table>
+    <thead><tr><th>Zeitraum</th><th>Buchungen</th><th class="num">Netto</th><th class="num">Brutto</th></tr></thead>
+    <tbody>{% for pair, p in periods %}
+      <tr><td>{{ pair.1 }}</td><td>{{ p.count }}</td><td class="num">{{ p.net|floatformat:2 }} {{ pair.0 }}</td><td class="num">{{ p.gross|floatformat:2 }} {{ pair.0 }}</td></tr>
+    {% empty %}<tr><td colspan="4">Keine Buchungen in dieser Auswahl.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% if changes %}
+<section>
+  <h2>Fehlende Belegdaten ergänzen</h2>
+  <p>{{ changes }} bestehende Easybill-Belege im gesamten Buch lassen sich um Datum, Kanal oder Referenz ergänzen. Konflikte und Stornos bleiben unberührt.</p>
+  {% if filtered %}<a href="{% url 'import_run' run.pk %}">Zur Gesamtansicht für die Bestätigung</a>
+  {% else %}
+    <form method="post" class="actions" data-ask="Fehlende Angaben für alle {{ changes }} passenden Belege dieser Datei übernehmen?">
+      {% csrf_token %}<input type="hidden" name="revision" value="{{ revision }}">
+      <button name="action" value="enrich">Belegdaten übernehmen</button>
+      <a href="?state=Ergänzung">Ergänzungen prüfen</a>
+    </form>
+  {% endif %}
+</section>
+{% endif %}
+<div class="table-responsive">
+  <table>
+    <thead><tr><th>Beleg / Datum</th><th>Kanal / Referenz</th><th class="num">Netto</th><th class="num">Steuer</th><th class="num">Brutto</th><th>Abgleich</th></tr></thead>
+    <tbody>{% for r in page_obj %}
+      <tr>
+        <td>{% if r.order_id %}<a href="{% url 'order_detail' r.order_id %}">{{ r.doc }}</a>{% else %}<b>{{ r.doc }}</b>{% endif %}
+          {% if r.kind == 'STORNO' %}<span class="bad">Storno</span>{% endif %}<br><small>{{ r.date }} · Z. {{ r.i }}</small></td>
+        <td>{{ r.channel_name }}<br><small>{{ r.ref }}</small></td>
+        <td class="num">{{ r.net|floatformat:2 }}</td>
+        <td class="num">{% if r.tax %}{{ r.tax|floatformat:2 }}{% else %}–{% endif %}</td>
+        <td class="num">{{ r.gross|floatformat:2 }} {{ r.currency }}{% if r.rounding %}<br><small>Centdifferenz</small>{% endif %}</td>
+        <td>{% if r.issue %}<span class="bad">{{ r.issue }}</span>{% else %}{{ r.state }}{% endif %}
+          {% if r.fields %}<br><small>{{ r.fields|join:", " }}</small>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6">Keine passenden Buchungen.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

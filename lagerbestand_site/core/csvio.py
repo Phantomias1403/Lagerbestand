@@ -88,7 +88,7 @@ def mapped(run):
         yield {key: row[i].strip() for key, i in indices.items()}
 
 
-def number(value, style="auto"):
+def number(value, style="auto", *, precision=6):
     if value is None or value == "":
         return None
     s = str(value).strip().replace("€", "").replace("EUR", "").strip()
@@ -104,8 +104,10 @@ def number(value, style="auto"):
         r"[+-]?\d{1,3}(" + re.escape(group) + r"\d{3})+", whole
     ):
         raise ValueError("Tausendergruppe prüfen")
-    if fraction and (not fraction.isdigit() or len(fraction) > 6):
-        raise ValueError("Dezimalformat oder Genauigkeit prüfen (max. 6 Stellen)")
+    if fraction and (not fraction.isdigit() or len(fraction) > precision):
+        raise ValueError(
+            f"Dezimalformat oder Genauigkeit prüfen (max. {precision} Stellen)"
+        )
     result = Decimal(whole.replace(group, "") + "." + (fraction or "0"))
     if abs(result) >= 10**14:
         raise ValueError("Zahl zu groß")
@@ -130,20 +132,19 @@ def day(s):
     raise ValueError("Datum als JJJJ-MM-TT oder TT.MM.JJJJ angeben")
 
 
+def safe_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def csv_response(filename, rows):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
     response.write("\ufeff")
     writer = csv.writer(response, delimiter=";")
     for row in rows:
-        writer.writerow(
-            [
-                "'" + v
-                if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
-                else v
-                for v in row
-            ]
-        )
+        writer.writerow([safe_cell(v) for v in row])
     return response
 
 
@@ -241,3 +242,56 @@ def import_articles(rows, user=None, run=None, style="auto"):
             )
     stock.post(entries, user, run)
     return created, updated
+
+
+def document_supplement(upload):
+    """Keep only the invoice metadata required to enrich position exports."""
+    try:
+        header, *rows = read_csv(upload)
+    except (csv.Error, UnicodeError) as exc:
+        raise ValueError("Belegdatei ist keine lesbare CSV") from exc
+    from . import invoice_book
+
+    if invoice_book.detected(header):
+        entries, _ = invoice_book.parse([header, *rows])
+        return invoice_book.supplement(entries, upload.name)
+    columns = {SALES[k]: k for k in ("document", "date", "channel", "ref")}
+    if (
+        SALES["document"] not in header
+        or len(header) < 2
+        or set(header) - columns.keys()
+    ):
+        raise ValueError(
+            "Belegdatei · Dokumentennummer und nur die angegebenen Zusatzspalten verwenden"
+        )
+    result = {}
+    for i, row in enumerate(rows, 2):
+        data = {
+            columns[k]: v.strip() for k, v in zip(header, row, strict=True) if v.strip()
+        }
+        doc = data.pop("document", "")
+        try:
+            if not doc or len(doc) > 100 or not data:
+                raise ValueError(
+                    "Dokumentennummer und mindestens eine Zusatzangabe erforderlich"
+                )
+            if doc in result:
+                raise ValueError(f"Dokumentennummer {doc} doppelt")
+            if "date" in data:
+                data["date"] = day(data["date"]).isoformat()
+            if "channel" in data:
+                channel = data["channel"].lower()
+                if channel not in dict(m.Order.MARKETPLACE_CHOICES) or channel in (
+                    "unbekannt",
+                    "easybill",
+                ):
+                    raise ValueError(
+                        "Unbekannter Vertriebskanal · bei fehlender Zuordnung leer lassen"
+                    )
+                data["channel"] = channel
+            if len(data.get("ref", "")) > 100:
+                raise ValueError("Marktplatz-Bestellnummer zu lang")
+        except ValueError as exc:
+            raise ValueError(f"Belegdatei · Zeile {i} · {exc}") from exc
+        result[doc] = data
+    return {"filename": upload.name, "records": result}

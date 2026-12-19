@@ -1,0 +1,7 @@
+Nummer;Beschreibung;Anzahl;"Nummer (Rechnungsposten)";"Beschreibung (Rechnungsposten)";Dokumentennummer;Dokumentenland;Versandzielland;Steuersatz;EK;Steuer;Rohgewinn;Nettoumsatz;Währung
+TEST-A50;Motiv Nord;3;;;"DEMO-01, DEMO-04";DE;DE;19.00;0;3.8000000000001;20;20;EUR
+TEST-B;Band Süd;1;;;DEMO-02;DE;AT;20.00;0;1.00;5;5;EUR
+;Individueller Druck;1;;;DEMO-03;DE;DE;0.00;0;0;10;10;EUR
+;Versandkosten;1;;;DEMO-01;DE;DE;19.00;0;0.38;2;2;EUR
+TEST-A50;Motiv Nord;0;;;DEMO-05;DE;DE;19.00;0;0;0;0;EUR
+TEST-B;Band Süd;-1;;;DEMO-06;DE;DE;19.00;0;-0.95;-5;-5;EUR

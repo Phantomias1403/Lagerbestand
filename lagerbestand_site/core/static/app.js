@@ -39,3 +39,15 @@ for(const progress of document.querySelectorAll('form progress')){
     },900);
   });
 }
+
+const countLines = document.querySelector('#count-lines');
+if (countLines) {
+  countLines.addEventListener('input', () => {
+    const dirty = [...countLines.querySelectorAll('input[type=number]')]
+      .some(input => input.value !== input.defaultValue || !input.validity.valid);
+    for (const button of document.querySelectorAll('[data-count-action] button')) {
+      button.disabled = dirty;
+      button.title = dirty ? 'Änderungen zuerst speichern' : '';
+    }
+  });
+}

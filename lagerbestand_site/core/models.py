@@ -185,6 +185,7 @@ class Order(TimestampedModel):
         ("amazon", "Amazon"),
         ("ebay", "Ebay"),
         ("etsy", "Etsy"),
+        ("tiktok", "TikTok Shop"),
         ("easybill", "Easybill"),
         ("fankultur", "Fankultur Seite"),
         ("unbekannt", "Unbekannt"),
@@ -475,3 +476,27 @@ class OrderEvent(TimestampedModel):
         ImportRun, on_delete=models.PROTECT, null=True, related_name="events"
     )
     action = models.TextField()
+
+
+class CancellationReview(models.Model):
+    """Append-only assessment of a cancellation in a particular ledger export."""
+
+    class Decision(models.TextChoices):
+        OPEN = "open", "Offen"
+        REPLACEMENT = "replacement", "Ersatzrechnung bestätigt"
+        FINANCIAL = "financial", "Finanzielle Korrektur ohne Warenrücklauf"
+        RETURN = "return", "Warenrücklauf belegt"
+
+    book = models.ForeignKey(ImportRun, on_delete=models.PROTECT, related_name="reviews")
+    document = models.CharField(max_length=100)
+    decision = models.CharField(max_length=16, choices=Decision.choices)
+    replacement = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=500)
+    user = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["-pk"]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["book", "document", "id"], name="book_review_history")
+        ]
