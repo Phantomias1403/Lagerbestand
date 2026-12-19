@@ -4,8 +4,19 @@
 {% if run.state == "Zuordnung" %}
 <p>2 · {{ run.rows|length|add:"-1" }} Datenzeilen · Spalten bestätigen. {% if master %}SKU erforderlich.{% else %}Dokumentennummer und Anzahl erforderlich. Wenn beide Nummern auf verschiedene bekannte Artikel zeigen, die nicht zutreffende Spalte abwählen.{% endif %}</p>
 {% if not master and profiles %}<form class="filters"><select name="profile">{% for p in profiles %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select><button>Profil laden</button></form>{% endif %}
-<form method="post">{% csrf_token %}<section><h2>Feldzuordnung</h2><div class="fields">
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="revision" value="{{ run.updated_at.isoformat }}"><section><h2>Feldzuordnung</h2><div class="fields">
 {% for key,label,value in mapping %}<label>{{ label }}<select name="map_{{ key }}" data-value="{{ value|default:'' }}"><option value="">Ignorieren</option>{% for n in names %}<option>{{ n }}</option>{% endfor %}</select></label>{% endfor %}</div></section>
+{% if not master %}
+<section>
+  <h2>Belegdaten ergänzen <small>Optional</small></h2>
+  <p>Eine Zeile pro Dokumentennummer. Als weitere Spalten sind Dokumentdatum, Vertriebskanal und Marktplatz-Bestellnummer möglich. Kundendaten weglassen.</p>
+  <p class="muted">Kanäle {% for key,value in channels %}{% if key != "unbekannt" %} · {{ key }}{% endif %}{% endfor %}. Unbekannte Angaben leer lassen.</p>
+  {% if run.options.supplement %}
+    <label><input type="checkbox" name="remove_supplement"> Bisherige Datei „{{ run.options.supplement.filename }}“ entfernen</label>
+  {% endif %}
+  <label>Belegdatei (CSV)<input type="file" name="supplement" accept=".csv,text/csv"></label>
+</section>
+{% endif %}
 <section><h2>Werte & Zeitraum</h2><div class="fields">
 <label>Dezimalformat<select name="style" data-value="{{ opts.style|default:'auto' }}"><option value="auto">Automatisch</option><option value="de">1.234,56</option><option value="en">1,234.56</option></select></label>
 {% if not master %}
@@ -20,10 +31,13 @@
 <button name="action" value="preview">Vorschau berechnen</button><progress hidden></progress></section></form>
 {% else %}
 <p>{{ run.updated_at }} · {{ run.user|default:"System" }} · {{ run.source }} {{ opts.profile }} · {% if master %}Stamm und Bestandsdifferenz{% elif opts.live %}Bestandswirksam {{ opts.cutoff }}{% else %}Analyse{% endif %} {% if opts.start %}· {{ opts.start }} – {{ opts.end }}{% endif %}</p>
+{% if run.result.coverage %}
+<p class="notice">Belegdatei {{ opts.supplement.filename }} · {{ run.result.coverage.matched }} zugeordnet · {{ run.result.coverage.missing }} ohne Zusatzdaten · {{ run.result.coverage.unused }} ungenutzt</p>
+{% endif %}
 <div class="metrics"><div><small>Positionen</small><strong>{{ run.result.lines|length }}</strong></div>{% for k,v in run.result.counts.items %}<div><small>{{ k }}</small><strong>{{ v }}</strong></div>{% endfor %}<div><small>Hinweise</small><strong>{{ run.result.warnings|length }}</strong></div></div>
 {% if run.result.errors %}<details class="notice error" open><summary>{{ run.result.errors|length }} Fehler · kein Import möglich</summary>{{ run.result.errors|join:" · " }}</details>{% endif %}
 {% if run.result.warnings %}<details class="notice warning"><summary>Warnungen und Klärfälle anzeigen</summary>{{ run.result.warnings|join:" · " }}</details>{% endif %}
-<form method="post" class="actions">{% csrf_token %}
+<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="revision" value="{{ run.updated_at.isoformat }}">
 {% if run.state == "Vorschau" %}
 {% if not run.result.errors %}<button name="action" value="confirm" data-ask="Vorschau verbindlich übernehmen?">Import bestätigen</button>{% endif %}
 {% if run.source != 'API' %}<button class="subtle" name="action" value="edit">Mapping ändern</button>{% endif %}
@@ -36,10 +50,10 @@
 {% if undo %}<section><h2>Rücknahme von {{ undo|length }} Belegen</h2>
 <p>Neue Belege aus Auswertungen nehmen, Nachbuchungen auf Analyse zurückstellen. Alle Abgänge dieses Laufs werden ausgeglichen.</p>
 {% for sku,v in changes %}{{ sku }} · Gegenbuchung zu {{ v.1 }} {% endfor %}
-<form method="post" data-ask="Lauf zurücknehmen?">{% csrf_token %}<button name="action" value="undo">Rücknahme bestätigen</button></form></section>{% endif %}
+<form method="post" data-ask="Lauf zurücknehmen?">{% csrf_token %}<input type="hidden" name="revision" value="{{ run.updated_at.isoformat }}"><button name="action" value="undo">Rücknahme bestätigen</button></form></section>{% endif %}
 <details><summary>Bestandsdifferenzen je Artikel ({{ changes|length }})</summary>{% for sku,v in changes %}<div>{{ sku }} · Bestand {{ v.0 }} · Δ {{ v.1|stringformat:"+d" }} · danach {{ v.0|add:v.1 }}</div>{% endfor %}</details>
 <div class="table-responsive"><table><thead><tr><th>Zeile / Beleg</th><th>SKU / Original</th><th>Status</th><th>{% if master %}Bestand{% else %}Pakete{% endif %}</th><th>Auflösung</th>{% if not master %}<th>Netto / Einheit</th>{% endif %}</tr></thead><tbody>
-{% for r in page_obj %}<tr><td>{{ r.i }}<br><a href="/orders/?q={{ r.doc|urlencode }}">{{ r.doc }}</a></td><td><b>{{ r.sku }}</b><br>{{ r.title }}<br><small>{{ r.original|join:" / " }}</small></td>
+{% for r in page_obj %}<tr><td>{{ r.i }}<br><a href="/orders/?q={{ r.doc|urlencode }}">{{ r.doc }}</a>{% if r.channel %}<br><small>{{ r.channel }} {{ r.reference }}</small>{% endif %}</td><td><b>{{ r.sku }}</b><br>{{ r.title }}<br><small>{{ r.original|join:" / " }}</small></td>
 <td>{{ r.state }}<br><small>{{ r.booking }} {{ r.sold }}</small>{% if r.issue %}<br><span class="bad">{{ r.issue }}</span>{% endif %}</td><td>{{ r.quantity }}</td><td>{{ r.detail }}<br><small>{{ r.rule }}</small></td>{% if not master %}<td>{{ r.net|default:"–" }} {{ r.currency }}<br><small>je {{ r.price|default:"–" }}</small></td>{% endif %}</tr>{% empty %}<tr><td colspan="6">Keine passenden Zeilen.</td></tr>{% endfor %}</tbody></table></div>
 {% if movements %}<h2>Letzte Buchungen</h2>{% include 'core/entries.html' with entries=movements %}{% endif %}
 {% endif %}{% endblock %}

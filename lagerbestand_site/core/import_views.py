@@ -72,6 +72,11 @@ def options(req, run, master):
     ) or opts["style"] not in ("auto", "de", "en", ""):
         raise ValueError("Format prüfen")
     opts["mapping"] = mapping
+    if not master:
+        if req.FILES.get("supplement"):
+            opts["supplement"] = csvio.document_supplement(req.FILES["supplement"])
+        elif "supplement" in run.options and "remove_supplement" not in req.POST:
+            opts["supplement"] = run.options["supplement"]
     if opts["profile"] and not master:
         m.ImportProfile.objects.update_or_create(
             name=opts["profile"][:80],
@@ -107,6 +112,10 @@ def run_detail(req, pk):
     if req.method == "POST":
         action = req.POST.get("action")
         try:
+            if req.POST.get("revision") != run.updated_at.isoformat():
+                raise ValueError(
+                    "Importlauf wurde inzwischen geändert · aktuellen Stand prüfen"
+                )
             if action == "confirm":
                 run = sales.confirm(run, req.user, progress=indicator(req))
                 messages.success(req, "Import abgeschlossen")
@@ -126,7 +135,7 @@ def run_detail(req, pk):
                 if action == "edit" and run.source != "API":
                     run.state = "Zuordnung"
                 elif action == "preview":
-                    if run.source != "API":
+                    if run.source != "API" and run.state == "Zuordnung":
                         run.options = options(req, run, master)
                     run.result = sales.plan(run, progress=indicator(req))[0]
                     run.state = "Vorschau"
@@ -142,7 +151,7 @@ def run_detail(req, pk):
             )
     names = run.rows[0] if run.rows and run.source != "API" else []
     opts = run.options
-    if req.GET.get("profile"):
+    if req.GET.get("profile") and run.state == "Zuordnung" and not master:
         opts = get_object_or_404(m.ImportProfile, pk=req.GET["profile"]).options
     mapping = opts.get("mapping", csvio.mapping(names, master))
     fields = csvio.MASTER if master else csvio.SALES

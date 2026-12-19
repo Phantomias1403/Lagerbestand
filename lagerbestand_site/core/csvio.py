@@ -240,3 +240,51 @@ def import_articles(rows, user=None, run=None, style="auto"):
             )
     stock.post(entries, user, run)
     return created, updated
+
+
+def document_supplement(upload):
+    """Keep only the invoice metadata required to enrich position exports."""
+    try:
+        header, *rows = read_csv(upload)
+    except (csv.Error, UnicodeError) as exc:
+        raise ValueError("Belegdatei ist keine lesbare CSV") from exc
+    columns = {SALES[k]: k for k in ("document", "date", "channel", "ref")}
+    if (
+        SALES["document"] not in header
+        or len(header) < 2
+        or set(header) - columns.keys()
+    ):
+        raise ValueError(
+            "Belegdatei · Dokumentennummer und nur die angegebenen Zusatzspalten verwenden"
+        )
+    result = {}
+    for i, row in enumerate(rows, 2):
+        data = {
+            columns[k]: v.strip() for k, v in zip(header, row, strict=True) if v.strip()
+        }
+        doc = data.pop("document", "")
+        try:
+            if not doc or len(doc) > 100 or not data:
+                raise ValueError(
+                    "Dokumentennummer und mindestens eine Zusatzangabe erforderlich"
+                )
+            if doc in result:
+                raise ValueError(f"Dokumentennummer {doc} doppelt")
+            if "date" in data:
+                data["date"] = day(data["date"]).isoformat()
+            if "channel" in data:
+                channel = data["channel"].lower()
+                if channel not in dict(m.Order.MARKETPLACE_CHOICES) or channel in (
+                    "unbekannt",
+                    "easybill",
+                ):
+                    raise ValueError(
+                        "Unbekannter Vertriebskanal · bei fehlender Zuordnung leer lassen"
+                    )
+                data["channel"] = channel
+            if len(data.get("ref", "")) > 100:
+                raise ValueError("Marktplatz-Bestellnummer zu lang")
+        except ValueError as exc:
+            raise ValueError(f"Belegdatei · Zeile {i} · {exc}") from exc
+        result[doc] = data
+    return {"filename": upload.name, "records": result}
