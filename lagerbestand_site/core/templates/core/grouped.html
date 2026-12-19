@@ -4,6 +4,7 @@
 <a href="{% url 'sales_import' %}">← Easybill-Importe</a>
 <div class="bar">
   <h1>Rechnungsposten nach SKU</h1>
+  <a class="btn" href="{% url 'position_check' run.pk %}">Einzelpositionen abgleichen</a>
   {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Auswahl als CSV</a>{% endif %}
 </div>
 <p>#{{ run.pk }} · {{ run.filename }} · {{ run.created_at }}</p>
