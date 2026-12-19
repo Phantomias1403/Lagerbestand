@@ -7,7 +7,7 @@
   {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Auswahl als CSV</a>{% endif %}
 </div>
 <p>#{{ run.pk }} · {{ run.filename }} · {{ run.created_at }}</p>
-<p class="notice">Sammelposten · {{ multiple }} Zeilen mit mehreren Belegen. Jede Menge und jeder Betrag zählt einmal. Die Datei erzeugt keine Bestellungen, Lagerbewegungen oder zusätzlichen Dashboard-Umsätze.</p>
+<p class="notice">Zeilen mit mehreren Belegen · {{ multiple }}. Jede Menge und jeder Betrag zählt einmal. Die Datei erzeugt keine Bestellungen, Lagerbewegungen oder zusätzlichen Dashboard-Umsätze.</p>
 <div class="metrics">
   <div><small>Belegnummern</small><strong>{{ documents }}</strong></div>
   <div><small>Verschiedene SKUs</small><strong>{{ skus }}</strong></div>
@@ -22,6 +22,7 @@
     {% if book %}<a href="{% url 'import_run' book.pk %}">Ausgangsbuch #{{ book.pk }} öffnen →</a>{% endif %}
   </div>
   {% if comparison %}
+    <p>Belegdaten im Buch · {{ comparison.first_date }} bis {{ comparison.last_date }}</p>
     <p>{{ comparison.matched }} gemeinsame Belegnummern · {{ comparison.missing|length }} nur in den Posten · {{ comparison.unused|length }} nur im Buch · {{ comparison.stornos }} Stornos im Buch</p>
     {% if comparison.missing or comparison.unused %}
       <details class="notice warning"><summary>Unterschiedliche Belegmengen · Summen nur bedingt vergleichbar</summary>
@@ -39,12 +40,12 @@
         </tr>{% endfor %}
       {% endfor %}</tbody>
     </table></div>
-    <p class="muted">Differenz = Posten minus Buch. Brutto der Posten ist Netto plus Steuer. Erst nach dem Summieren auf Cent gerundet.</p>
+    <p class="muted">Differenz = Posten minus Buch. Brutto der Posten ist Netto plus Steuer. Erst nach dem Summieren auf Cent gerundet. EK und Rohgewinn sind ungeprüfte Quellwerte.</p>
     <details>
       <summary>Bruttoabgleich · {{ comparison.aligned }} von {{ comparison.groups|length }} Gruppen auf den Cent gleich</summary>
       <p>Zeilen mit gemeinsamen Belegen bilden eine Gruppe. So wird auch gemeinsamer Versand einmal gezählt. Der Gruppenvergleich belegt keine Einzelverteilung.</p>
       {% for g in comparison.groups %}
-        <div><a href="?group={{ forloop.counter }}#posten">Gruppe {{ forloop.counter }}</a> · {{ g.docs }} Belege · {{ g.positions }} Posten · {{ g.status }}</div>
+        <div><a href="?group={{ forloop.counter }}#posten">Gruppe {{ forloop.counter }}</a> · {{ g.docs }} Belege · {{ g.positions }} Posten · {{ g.status }}{% for cur,diff in g.deltas.items %} <strong class="bad">{{ diff|floatformat:2 }} {{ cur }}</strong>{% endfor %}</div>
       {% endfor %}
     </details>
   {% else %}

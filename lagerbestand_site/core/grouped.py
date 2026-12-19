@@ -156,17 +156,27 @@ def compare(lines, entries):
         left = amounts(lines[i] for i in positions)
         right = amounts(book, book=True)
         status = "Passend"
+        deltas = {}
         if missing:
             status = "Beleg fehlt"
         elif left.keys() != right.keys():
             status = "Währung prüfen"
-        elif any(
-            t["gross"].quantize(CENT, ROUND_HALF_UP) != right[k]["gross"]
-            for k, t in left.items()
-        ):
-            status = "Brutto prüfen"
+        else:
+            for currency, values in left.items():
+                delta = (
+                    values["gross"].quantize(CENT, ROUND_HALF_UP)
+                    - right[currency]["gross"]
+                )
+                if delta:
+                    status = "Brutto prüfen"
+                    deltas[currency] = delta
         groups.append(
-            {"docs": len(docs), "positions": len(positions), "status": status}
+            {
+                "docs": len(docs),
+                "positions": len(positions),
+                "status": status,
+                "deltas": deltas,
+            }
         )
         for i in positions:
             line = lines[i]
@@ -184,12 +194,14 @@ def compare(lines, entries):
         for k, label in [("net", "Netto"), ("tax", "Steuer"), ("gross", "Brutto")]:
             left_value = totals.get(currency, {}).get(k, Decimal(0))
             right_value = book_totals.get(currency, {}).get(k, Decimal(0))
-            delta = (left_value - right_value).quantize(CENT, ROUND_HALF_UP)
+            delta = left_value.quantize(CENT, ROUND_HALF_UP) - right_value
             differences[currency].append(
                 (label, left_value, right_value, delta or Decimal(0))
             )
     return {
         "matched": len(index.keys() & by_doc.keys()),
+        "first_date": min(row["date"] for row in entries),
+        "last_date": max(row["date"] for row in entries),
         "missing": sorted(index.keys() - by_doc.keys()),
         "unused": sorted(by_doc.keys() - index.keys()),
         "groups": groups,
