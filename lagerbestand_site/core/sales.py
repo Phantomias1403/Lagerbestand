@@ -12,7 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import models as m
-from . import stock
+from . import invoice_book, stock
 from .csvio import SALES, day, import_articles, integer, mapped, master_plan, number
 
 
@@ -283,6 +283,7 @@ def plan(run, lock=False, progress=None):
     groups = defaultdict(list)
     for i, r in enumerate(mapped(run), 2):
         groups[r.get("document", "")].append((i, r))
+    checks = opts.get("supplement", {}).get("checks")
     if opts.get("supplement"):
         supplement_groups(groups, opts["supplement"], summary)
     qs = m.Order.objects.order_by("pk")
@@ -362,6 +363,11 @@ def plan(run, lock=False, progress=None):
             continue
         old = existing.get(doc)
         reason = ""
+        if checks is not None:
+            if doc in checks:
+                reason = invoice_book.mismatch(checks[doc], [item for item, _ in lines])
+            elif opts.get("live"):
+                reason = "Im gewählten Ausgangsbuch nicht enthalten"
         first = rows[0][1]
         if (
             first.get("ref")

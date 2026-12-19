@@ -248,6 +248,11 @@ def document_supplement(upload):
         header, *rows = read_csv(upload)
     except (csv.Error, UnicodeError) as exc:
         raise ValueError("Belegdatei ist keine lesbare CSV") from exc
+    from . import invoice_book
+
+    if invoice_book.detected(header):
+        entries, _ = invoice_book.parse([header, *rows])
+        return invoice_book.supplement(entries, upload.name)
     columns = {SALES[k]: k for k in ("document", "date", "channel", "ref")}
     if (
         SALES["document"] not in header

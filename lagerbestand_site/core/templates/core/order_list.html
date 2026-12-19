@@ -1,10 +1,10 @@
 {% extends 'core/base.html' %}{% block content %}
 <div class="bar"><h1>Bestellungen</h1>{% if perms.core.change_order %}<a class="btn" href="new/">+ Bestellung anlegen</a>{% endif %}</div>
-<form class="filters"><input name="q" placeholder="Beleg, SKU, Kunde" value="{{ request.GET.q }}"><input name="brand" placeholder="Marke" value="{{ request.GET.brand }}">
+<form class="filters"><input name="q" placeholder="Beleg, Referenz, SKU, Kunde" value="{{ request.GET.q }}"><input name="brand" placeholder="Marke" value="{{ request.GET.brand }}">
 <select name="mode" data-value="{{ request.GET.mode }}"><option value="">Alle Buchungen</option><option value="issues">Klärfälle</option><option value="booked">Mit Bewegungen</option><option value="analysis">Analyse</option></select>
 <select name="status" data-value="{{ request.GET.status }}"><option value="">Alle Status</option>{% for k,v in statuses %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
 {% include 'core/date_filters.html' with channels_list=channels %}<button>Filtern</button></form>
 <div class="table-responsive"><table><thead><tr><th>Beleg</th><th>Datum / Kanal</th><th>Status</th><th>Bestandsmodus</th><th>Hinweis</th></tr></thead><tbody>
 {% for o in page_obj %}<tr><td><a href="/orders/{{ o.pk }}/">{{ o.order_number|default:o.pk }}</a><br><small>{{ o.source }}</small></td>
-<td>{{ o.external_order_date|date:"d.m.Y"|default:"Unbekannt" }}<br>{{ o.get_marketplace_display }}</td><td>{{ o.get_status_display }}</td><td>{% if o.void %}Zurückgenommen{% elif o.live %}Bestandswirksam{% else %}Analyse{% endif %}</td><td>{% if o.issue %}<span class="bad">{{ o.issue }}</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Keine Belege für diese Auswahl.</td></tr>{% endfor %}</tbody></table></div>
+<td>{{ o.external_order_date|date:"d.m.Y"|default:"Unbekannt" }}<br>{{ o.get_marketplace_display }}{% if o.marketplace_ref %}<br><small>{{ o.marketplace_ref }}</small>{% endif %}</td><td>{{ o.get_status_display }}</td><td>{% if o.void %}Zurückgenommen{% elif o.live %}Bestandswirksam{% else %}Analyse{% endif %}</td><td>{% if o.issue %}<span class="bad">{{ o.issue }}</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Keine Belege für diese Auswahl.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

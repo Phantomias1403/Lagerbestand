@@ -185,6 +185,7 @@ class Order(TimestampedModel):
         ("amazon", "Amazon"),
         ("ebay", "Ebay"),
         ("etsy", "Etsy"),
+        ("tiktok", "TikTok Shop"),
         ("easybill", "Easybill"),
         ("fankultur", "Fankultur Seite"),
         ("unbekannt", "Unbekannt"),

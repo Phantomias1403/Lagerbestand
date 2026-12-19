@@ -20,6 +20,7 @@ def listing(req):
         q = g["q"]
         qs = qs.filter(
             Q(order_number__icontains=q)
+            | Q(marketplace_ref__icontains=q)
             | Q(customer_name__icontains=q)
             | Q(items__sku__icontains=q)
             | Q(items__parts__article__sku__icontains=q)

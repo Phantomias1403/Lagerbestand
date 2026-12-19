@@ -1,7 +1,7 @@
 {% extends 'core/base.html' %}{% block content %}
 <a href="/orders/">← Bestellungen</a>
 <div class="bar"><h1>Beleg {{ order.order_number|default:order.pk }}</h1><span class="tag">{{ order.get_status_display }}</span></div>
-<p>{{ order.source }} · {{ order.external_order_date|date:"d.m.Y"|default:"Datum unbekannt" }} · {{ order.get_marketplace_display }} · {% if order.void %}Zurückgenommen{% elif order.live %}Bestandswirksam{% else %}Analyse{% endif %} {{ order.customer_name }} {{ order.customer_address }}</p>
+<p>{{ order.source }} · {{ order.external_order_date|date:"d.m.Y"|default:"Datum unbekannt" }} · {{ order.get_marketplace_display }}{% if order.marketplace_ref %} · {{ order.marketplace_ref }}{% endif %} · {% if order.void %}Zurückgenommen{% elif order.live %}Bestandswirksam{% else %}Analyse{% endif %} {{ order.customer_name }} {{ order.customer_address }}</p>
 {% if order.issue %}<p class="bad">{{ order.issue }}</p>{% endif %}
 <div class="table-responsive"><table><tr><th>Verkaufs-SKU</th><th>Pakete</th><th>Auflösung</th><th>Netto / Paket</th><th>Netto gesamt</th></tr>
 {% for i in items %}<tr><td><b>{{ i.sku|default:"Ohne SKU" }}</b><br>{{ i.description }}

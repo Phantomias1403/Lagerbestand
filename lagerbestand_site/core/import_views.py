@@ -9,7 +9,7 @@ from amazon.importer import AmazonOrderImporter
 from amazon.models import AmazonOrder
 from amazon.sp_api import AmazonSpApiError
 
-from . import csvio, forms, sales, stock
+from . import csvio, forms, invoice_book, sales, stock
 from . import models as m
 from .easybill import EasybillApiError, EasybillOrderImporter
 from .orders import CHANNELS
@@ -22,6 +22,28 @@ def upload(req, master=False):
         try:
             file = req.FILES["file"]
             rows = csvio.read_csv(file)
+            if invoice_book.detected(rows[0]):
+                if master:
+                    raise ValueError(
+                        "Rechnungsausgangsbuch unter Easybill-Importe öffnen"
+                    )
+                entries, checked = invoice_book.parse(rows)
+                run = m.ImportRun.objects.create(
+                    user=req.user,
+                    source=invoice_book.SOURCE,
+                    filename=file.name,
+                    rows=entries,
+                    options={"checked": checked},
+                    state="Auswertung",
+                )
+                stock.audit(
+                    req.user, f"Ausgangsbuch #{run.pk} · {len(entries)} Buchungszeilen"
+                )
+                return redirect("import_run", run.pk)
+            if set(rows[0]) & {"Kunde", "Anschrift", "Kundennummer"}:
+                raise ValueError(
+                    "Kundenfelder vor dem Import entfernen oder vollständiges Ausgangsbuch verwenden"
+                )
             run = m.ImportRun.objects.create(
                 user=req.user,
                 source="Artikel" if master else "CSV",
@@ -73,7 +95,18 @@ def options(req, run, master):
         raise ValueError("Format prüfen")
     opts["mapping"] = mapping
     if not master:
-        if req.FILES.get("supplement"):
+        if req.POST.get("book"):
+            if req.FILES.get("supplement"):
+                raise ValueError(
+                    "Nur eine Belegdatei oder ein gespeichertes Ausgangsbuch wählen"
+                )
+            book = get_object_or_404(
+                m.ImportRun, pk=int(req.POST["book"]), source=invoice_book.SOURCE
+            )
+            opts["supplement"] = invoice_book.supplement(
+                book.rows, f"#{book.pk} · {book.filename}"
+            )
+        elif req.FILES.get("supplement"):
             opts["supplement"] = csvio.document_supplement(req.FILES["supplement"])
         elif "supplement" in run.options and "remove_supplement" not in req.POST:
             opts["supplement"] = run.options["supplement"]
@@ -107,6 +140,10 @@ def run_detail(req, pk):
         else m.ImportRun,
         pk=pk,
     )
+    if run.source == invoice_book.SOURCE:
+        from .book_views import detail
+
+        return detail(req, run)
     master = run.source == "Artikel"
     preview_undo = None
     if req.method == "POST":
@@ -168,6 +205,9 @@ def run_detail(req, pk):
             opts=opts,
             channels=CHANNELS,
             profiles=m.ImportProfile.objects.all(),
+            books=m.ImportRun.objects.filter(source=invoice_book.SOURCE)
+            .only("filename")
+            .order_by("-pk")[:50],
             mapping=[(k, v, mapping.get(k)) for k, v in fields.items()],
             amounts=[
                 (k, csvio.SALES[k], opts.get(k))

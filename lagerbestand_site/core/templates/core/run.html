@@ -9,7 +9,14 @@
 {% if not master %}
 <section>
   <h2>Belegdaten ergänzen <small>Optional</small></h2>
-  <p>Eine Zeile pro Dokumentennummer. Als weitere Spalten sind Dokumentdatum, Vertriebskanal und Marktplatz-Bestellnummer möglich. Kundendaten weglassen.</p>
+  <p>Ein Rechnungsausgangsbuch direkt hochladen oder aus dem Verlauf wählen. Stornos und widersprüchliche Belege bleiben zur Prüfung offen. Im bestandswirksamen Modus müssen Belege im gewählten Buch enthalten sein.</p>
+  {% if books %}
+    <label>Gespeichertes Ausgangsbuch<select name="book">
+      <option value="">Keine neue Auswahl</option>
+      {% for b in books %}<option value="{{ b.pk }}">#{{ b.pk }} · {{ b.filename }}</option>{% endfor %}
+    </select></label>
+  {% endif %}
+  <p>Alternativ eine eigene Belegdatei verwenden. Eine Zeile pro Dokumentennummer. Als weitere Spalten sind Dokumentdatum, Vertriebskanal und Marktplatz-Bestellnummer möglich. Kundendaten weglassen.</p>
   <p class="muted">Kanäle {% for key,value in channels %}{% if key != "unbekannt" %} · {{ key }}{% endif %}{% endfor %}. Unbekannte Angaben leer lassen.</p>
   {% if run.options.supplement %}
     <label><input type="checkbox" name="remove_supplement"> Bisherige Datei „{{ run.options.supplement.filename }}“ entfernen</label>
