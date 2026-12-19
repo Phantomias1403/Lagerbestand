@@ -9,6 +9,10 @@ Reihenfolge der Arbeiten
 3. Rechte, Bedienung und Auswertungen auf dieselben Daten stellen.
 4. Sicherung, Installation, Regressionstests und Browserprüfung.
 
+## Erweiterung um das Rechnungsausgangsbuch
+
+Bei einer Installation mit `core 0006` steht noch `0007_tiktok_channel` aus. Die Migration ergänzt die TikTok-Auswahl im Bestellmodell. Sie verändert keine Mengen oder historischen Zuordnungen. Nach dem Wechsel bereits geöffnete Importvorschauen aktualisieren. Für frühere Installationen gilt zusätzlich die Bestandsübernahme weiter unten.
+
 ## Vor jeder Migration
 
 - Wartungsfenster vereinbaren. Webserver, Importjobs und sonstige Schreiber anhalten. Aktiven Commit, DB_ENGINE, Host, tatsächlichen Datenbanknamen bzw. absoluten SQLite-Pfad, Medienpfad und Konfiguration getrennt sichern. Keine der mitgelieferten Datenbanken als Live-Bestand voraussetzen.

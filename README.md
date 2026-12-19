@@ -4,7 +4,7 @@ Django 5.2 LTS mit serverseitigen deutschen Ansichten, lokaler SQLite-Datenbank 
 
 **Vor dem ersten Update** die [Upgrade-Checkliste](docs/UPGRADE.md) lesen. Zuerst eine isolierte Kopie prüfen, vorhandene Datenbank und Medien sichern und den verwendeten Datenbankpfad dokumentieren. Neue Installationen und Bestandsübernahmen sind getrennte Abläufe.
 
-[Hostinger, Sicherungen und Rückfall](docs/BETRIEB.md) · [Prüfbericht, Grenzen und Screenshots](docs/PRUEFBERICHT.md) · [Auftrag](Lagerbestand-Codex-Prompt.md)
+[Update-Plan und offene Prüfungen](docs/UPDATEPLAN.md) · [Hostinger, Sicherungen und Rückfall](docs/BETRIEB.md) · [Prüfbericht, Grenzen und Screenshots](docs/PRUEFBERICHT.md) · [Auftrag](Lagerbestand-Codex-Prompt.md)
 
 ## Lokal starten
 
@@ -49,6 +49,18 @@ Bei Sonderpfaden auch für direkte manage.py-Aufrufe `DB_NAME` entsprechend setz
 2. Im Tabellenprogramm SKU, Ort und Kennungen als Text öffnen. Nur die Spalte **Ist** ändern. Ganze Zahlen ab 0 verwenden. Eine leere CSV-Zelle erhält den gespeicherten Wert, eine Null bedeutet ein leeres Fach. Zum Zurücksetzen eines gespeicherten Zählwerts im Webformular das Ist-Feld leeren und speichern.
 3. Unter **Ist-Werte aus CSV übernehmen** die Datei hochladen. Teilmengen von Zeilen sind zulässig. Die Prüfung umfasst die gesamte Datei. Fremde, doppelte, veränderte oder veraltete Zeilen stoppen die Übernahme. Nach Änderungen eine frische Vorlage herunterladen.
 4. Über „Offen“ fehlende Zählungen ergänzen, dann „Abweichungen“ prüfen. Erst „Inventur verbindlich buchen“ verändert den Bestand. Die Bestätigung gilt unabhängig vom Filter für die ganze Liste.
+
+## Easybill-Rechnungsausgangsbuch auswerten
+
+**Easybill-Importe → Datei auswählen → Spalten erkennen.** Der [Beispielexport](docs/ausgangsbuch.csv) enthält fiktive Rechnungen und Stornos. Das Ausgangsbuch hat eine Zeile pro Buchung. Die Anwendung verwirft Kundenfelder, Fälligkeit, Zusatzinfo und den freien Dokumententitel vor der Speicherung. Dateiname, Belegnummer und erkannte Marktplatzreferenzen bleiben im zugriffsgeschützten Verlauf. Dateinamen daher ohne personenbezogene Angaben wählen.
+
+1. Belegdatum, Netto, Steuer und Brutto je Währung prüfen. Die Summenzeile dient der Kontrolle. Umsätze enthalten die Vorzeichen der Datei, Stornos erscheinen an ihrem eigenen Datum. Die Ansicht zeigt immer eine Datei. Überlappende Exporte lassen sich einzeln prüfen und werden weder untereinander noch mit dem Dashboard addiert.
+2. Unter „Umsatz nach Belegdatum“ Tag, Woche, Monat oder Jahr wählen. Nach Kanal, Art, Datum oder Referenz filtern. Der Export erfordert zusätzlich das Recht `export_data`. Bei leeren Steuerspalten wird die Abdeckung angezeigt. Eine Centdifferenz bleibt sichtbar. Easybill-Rohgewinn wird aus diesem Buch nicht übernommen.
+3. Der Kanal ergibt sich nur aus vollständig erkannten Titelformaten für Amazon, eBay, Etsy und TikTok Shop. Eine zweite abweichende Nummer im TikTok-Titel verhindert die Zuordnung. Ohne eindeutigen Treffer bleibt der Kanal unbekannt. Die Nummern sind Vorschläge aus dem Titel. Vor der Bestätigung gegen die Originalrechnung prüfen.
+4. Existieren bereits passende Easybill-Bestellungen, „Ergänzungen prüfen“ öffnen und anschließend in der Gesamtansicht bestätigen. Es werden nur fehlende Daten, Kanäle und Bestellreferenzen ergänzt. Der Verlauf protokolliert die Änderung. Buchungsstatus, Preise und Bestand bleiben erhalten. Bei einem Storno den verlinkten Beleg öffnen und den tatsächlichen Warenfluss prüfen.
+5. Sind noch keine Positionen vorhanden, anschließend die Rechnungsposten hochladen. Im Schritt „Belegdaten ergänzen“ das gespeicherte Buch auswählen oder direkt als zweite CSV anhängen. Der Vergleich erfolgt über die vollständige Dokumentennummer einschließlich führender Nullen. Bei vollständig bekannten Positionsbeträgen werden Netto, Währung und soweit vorhanden Brutto verglichen. Stornos, mehrfach vergebene Referenzen und widersprüchliche Summen bleiben im Lauf zur Prüfung. Im bestandswirksamen Modus bleiben auch Belege ohne Treffer im ausgewählten Buch ungebucht.
+
+Das Ausgangsbuch allein liefert keine SKUs oder Paketanzahlen. Es kann deshalb keine Artikelverkäufe, Lagerabgänge, pro Stück erzielten Preise oder verlässlichen Deckungsbeiträge belegen. Dafür werden Rechnungsposten oder geprüfte API-Positionen benötigt.
 
 ## Easybill-Rechnungsposten importieren
 
