@@ -62,6 +62,13 @@ Bei Sonderpfaden auch für direkte manage.py-Aufrufe `DB_NAME` entsprechend setz
 
 Das Ausgangsbuch allein liefert keine SKUs oder Paketanzahlen. Es kann deshalb keine Artikelverkäufe, Lagerabgänge, pro Stück erzielten Preise oder verlässlichen Deckungsbeiträge belegen. Dafür werden Rechnungsposten oder geprüfte API-Positionen benötigt.
 
+### Stornos und Ersatzrechnungen prüfen
+
+1. Im Ausgangsbuch **Stornos prüfen** öffnen. [Die Ansicht](docs/screenshots/stornos.png) stellt das Storno der Rechnung mit derselben Dokumentennummer gegenüber. Ein fehlendes Original oder ein abweichender Betrag bleibt sichtbar.
+2. Als Ersatz kommt eine weitere, nicht stornierte Rechnung im selben Buch mit gleicher Marktplatzreferenz, gleichem Kanal und gleicher Währung infrage. Sie darf nicht vor dem Original liegen. Fehlt das Original, gilt das Stornodatum als frühester Termin. Die Referenz allein beweist keinen Ersatz. Belege und Versand vor der Bestätigung kontrollieren.
+3. Unter **Prüfstand dokumentieren** Ersatzrechnung, reine Finanzkorrektur oder belegten Warenrücklauf auswählen und ohne Kundendaten begründen. Das Recht `add_cancellationreview` ist dafür zusätzlich erforderlich. Pro Buch kann eine Ersatzrechnung nur einmal zugeordnet werden. Bei einer Korrektur den Fall wieder öffnen. Die vorherige Entscheidung bleibt im Verlauf.
+4. Über die verlinkte Bestellung die Bewegungen prüfen. Nur einen tatsächlich eingegangenen, noch offenen Rücklauf dort erfassen. Der Prüfstand gilt nur für das geöffnete Buch und ändert weder Bestellung noch Lagerbestand. Ein erneut hochgeladenes Buch hat einen eigenen Verlauf.
+
 ## Zusammengefasste Rechnungsposten vergleichen
 
 Unter **Easybill-Importe** den [Beispielexport mit Sammelposten](docs/sammelposten.csv) öffnen. Enthält die Spalte `Dokumentennummer` kommagetrennte Listen, öffnet sich die Auswertung für die gesamte Datei. Auch die einzelnen Zeilen derselben Datei bleiben dort. So wird kein Teil eines zusammengefassten Exports versehentlich als eigenständige Bestellung gebucht.
@@ -71,6 +78,14 @@ Unter **Easybill-Importe** den [Beispielexport mit Sammelposten](docs/sammelpost
 3. Unter **Bruttoabgleich** die Gruppen prüfen. Beispielhaft verknüpft eine gemeinsame Versandzeile zwei Rechnungen. Sämtliche Zeilen, die direkt oder indirekt über Belegnummern zusammenhängen, werden als eine Gruppe abgeglichen. Der Gruppenbetrag sagt nichts über die Aufteilung auf einzelne Rechnungen aus.
 4. Über SKU, Titel oder Dokumentennummer suchen und nach abweichenden Mengen, Stornobezug oder fehlenden Zuordnungen filtern. Der Export enthält die Auswahl, die Summen darüber gelten für die gesamte Datei. `Nummer` ist die Verkaufs-SKU, wenn `Nummer (Rechnungsposten)` leer ist. Abweichende befüllte Nummern bleiben offen. Die aktuell gepflegten Regeln bestimmen die angezeigten Basismengen und rechnerischen Einzelpreise. Mixe ohne Preisverteilung erhalten keinen Komponentenpreis.
 5. Die Auswertung erzeugt keine Lagerbewegungen und keine zusätzlichen Umsätze im Dashboard. Eine Zeile mit drei verkauften Paketen und zwei Rechnungsnummern enthält keine Zuordnung der drei Pakete zu den einzelnen Rechnungen. Auch bei gleicher Menge und Belegzahl können Stornos die Verteilung verändern. Für konkrete Buchungen einen Einzelpostenexport oder geprüfte API-Positionen verwenden. Nach Aktualisierung alte, fehlgeschlagene Sammelimporte neu hochladen.
+
+### Mit Einzelpositionen im System abgleichen
+
+Nach dem Import detaillierter Easybill-Belege im Sammelpostenlauf **Einzelpositionen abgleichen** wählen. [Die Ansicht](docs/screenshots/positionsabgleich.png) zeigt je Zeile die Paketanzahl und den Nettowert aus beiden Quellen. Über die Belegliste lassen sich verknüpfte Bestellungen aufrufen. Der CSV-Export berücksichtigt die aktuellen Filter.
+
+- **Passend** bedeutet, dass für alle genannten Rechnungen die exakte Verkaufs-SKU gefunden wurde und Paketmenge und Nettosumme in gleicher Währung übereinstimmen. Mehrere Einzelpositionen werden vor der Rundung auf Cent addiert. Steuer, Versand und die physische Auflösung sind getrennt zu prüfen.
+- **Abweichung** kennzeichnet Unterschiede bei Menge oder Netto. **Unvollständig** weist auf fehlende Belege, SKUs oder Nettowerte hin. **Zusätzlich** zeigt eine Verkaufs-SKU, die nur in den Einzelpositionen des Belegs vorkommt.
+- **Prüfen** betrifft unter anderem Stornos im verknüpften Buch, Rückläufe, fehlende Währungen und mehrfach verwendete Kombinationen aus Beleg und SKU. Solche Zeilen werden nicht automatisch aufgeteilt. Ohne verknüpftes Buch fehlen dessen Stornohinweise.
 
 ## Easybill-Rechnungsposten einzeln importieren
 

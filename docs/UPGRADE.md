@@ -13,6 +13,8 @@ Reihenfolge der Arbeiten
 
 Bei einer Installation mit `core 0006` steht noch `0007_tiktok_channel` aus. Die Migration ergänzt die TikTok-Auswahl im Bestellmodell. Sie verändert keine Mengen oder historischen Zuordnungen. Nach dem Wechsel bereits geöffnete Importvorschauen aktualisieren. Für frühere Installationen gilt zusätzlich die Bestandsübernahme weiter unten.
 
+Mit `core 0008_cancellation_reviews` kommt eine leere Tabelle für den Prüfverlauf pro Ausgangsbuch und Dokument hinzu. Nach der Sicherung auf einer Kopie `python lagerbestand_site/manage.py migrate` im Projektstamm ausführen. Bestehende Belege, Umsätze und Lagerbewegungen bleiben unverändert. Berechtigten Gruppen für das Dokumentieren zusätzlich `add_cancellationreview` zuweisen. Ein Rollback auf 0007 würde die Prüfhistorie entfernen. Vor einem Rückwechsel den Stand vollständig sichern.
+
 ## Vor jeder Migration
 
 - Wartungsfenster vereinbaren. Webserver, Importjobs und sonstige Schreiber anhalten. Aktiven Commit, DB_ENGINE, Host, tatsächlichen Datenbanknamen bzw. absoluten SQLite-Pfad, Medienpfad und Konfiguration getrennt sichern. Keine der mitgelieferten Datenbanken als Live-Bestand voraussetzen.

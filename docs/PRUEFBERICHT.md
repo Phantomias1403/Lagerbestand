@@ -2,13 +2,21 @@
 
 Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Ein bereitgestelltes Easybill-Rechnungsausgangsbuch und der zugehörige zusammengefasste Rechnungspostenexport wurden lokal geprüft. Die Originaldaten sind nicht Teil des Repositorys.
 
-## Aktueller Stand mit zusammengefassten Rechnungsposten
+## Stornos und Abgleich mit Einzelpositionen
+
+- Beide bereitgestellten Exporte erneut gemeinsam im Arbeitsspeicher geprüft. Der Vergleich der Belegnummern ist vollständig. Die Stornoansicht findet einen möglichen Ersatz. Eine fachliche Bestätigung steht aus. Ohne zusätzliche Detaildaten wird keine Sammelzeile als passend zu Einzelpositionen ausgewiesen. Beide Prüflisten lassen sich ohne Buchung öffnen und exportieren.
+- 16 zusätzliche Tests mit künstlichen Daten decken unter anderem die einmalige Zuordnung einer Ersatzrechnung, veraltete Eingaben, Berechtigungen, Filter, lange Beleglisten und Rundung ab. Der wiederholte Einzelimport von zwei Rechnungen mit zusammen drei 50er-Paketen liefert im Abgleich drei Pakete und keine Doppelzählung.
+- In Chromium mit fiktiven Daten eine [Ersatzrechnung bestätigt und den Verlauf geöffnet](screenshots/stornos.png), im [Positionsabgleich](screenshots/positionsabgleich.png) Belege aufgeklappt, nach Abweichung und Beleg gefiltert und beide CSV-Downloads geprüft. Kein horizontaler Seitenüberlauf bei 1440 × 960, 1024 × 960 und 390 × 844. `check_stock` bestätigt die Testbestände.
+- PostgreSQL 16 bestand alle 89 Anwendungstests. SQLite bestand 88 Tests einschließlich Upgrade, zwei Paralleltests sind PostgreSQL vorbehalten. `check` und `makemigrations --check --dry-run` ohne Befund. Für den Prüfverlauf ist [Migration 0008](UPGRADE.md) nötig.
+- Der Abgleich mit echten Einzelpositionen und produktiven Artikelregeln sowie der Live-Test der API stehen weiterhin aus.
+
+## Vorheriger Stand mit zusammengefassten Rechnungsposten
 
 - Beide Originaldateien mit einem authentifizierten Django-Testclient gegen SQLite im Arbeitsspeicher geprüft. Bei den Belegnummern gab es in keiner Richtung Lücken. Die Beträge der beiden Exporte unterscheiden sich geringfügig. Die Anwendung zeigt die Differenzen und betroffene Beleggruppen. Eine genaue Einzelaufteilung ist im gelieferten Format nicht enthalten.
 - Upload des Buchs und erneute Auswahl aus dem Verlauf, alle Seiten, Filter für fehlende SKUs, Mengenabweichungen und Stornos, CSV-Export, Wiederholung und abgewiesene Buchungsversuche geprüft. Es wurden weder Artikel noch Aufträge oder Bewegungen angelegt. Die Einzelpostenlogik bleibt für echte Belegpositionen separat verfügbar.
 - Acht neue automatisierte Tests mit fiktiven Daten, darunter lange Nummernlisten, Beträge mit mehr als sechs Nachkommastellen, nicht zusammenpassende Dateien, doppelte Belegnummern innerhalb einer Zeile, Rollenrechte und erneuter Import.
 - In Chromium [Sammelposten](sammelposten.csv) und [Ausgangsbuch](ausgangsbuch.csv) hochgeladen, Gruppenauswahl, Filter, Export und erneute Buchauswahl geprüft. [Screenshot der Auswertung](screenshots/sammelposten.png) bei 1440 × 960 sowie Überlaufprüfung bei 1024 × 844 und 390 × 844. Die Bestellliste blieb leer und `check_stock` bestätigte die bestehenden Testbestände.
-- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 72 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. Unter PostgreSQL 16 liefen alle 73 Anwendungstests einschließlich Paralleltests im isolierten Compose-Projekt erfolgreich. `check` und `makemigrations --check --dry-run` ohne Befund. Seit `0007` ist keine neue Schemaänderung nötig.
+- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 72 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. Unter PostgreSQL 16 liefen alle 73 Anwendungstests einschließlich Paralleltests im isolierten Compose-Projekt erfolgreich. `check` und `makemigrations --check --dry-run` ohne Befund.
 
 ## Vorheriger Stand mit Rechnungsausgangsbuch
 
