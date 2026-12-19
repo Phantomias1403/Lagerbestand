@@ -1,7 +1,7 @@
 """One standalone financial report per upload. Only metadata can be applied."""
 
 from collections import Counter, defaultdict
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from django.contrib import messages
@@ -13,6 +13,8 @@ from django.utils import timezone
 from . import csvio, invoice_book, sales, stock
 from . import models as m
 from .warehouse import page
+
+CHANNELS = dict(m.Order.MARKETPLACE_CHOICES)
 
 
 def comparison(entry, order, references):
@@ -64,6 +66,7 @@ def reconcile(rows, lock=False):
     lines, changes = [], []
     for row in rows:
         entry = row.copy()
+        entry["channel_name"] = CHANNELS.get(entry["channel"], "Unbekannt")
         order = existing.get(entry["doc"])
         entry["reference"] = (
             f"{entry['channel']}:{entry['ref']}" if entry["ref"] else ""
@@ -142,11 +145,23 @@ def summarize(lines):
         values["gross"] += Decimal(row["gross"])
         values["missing_tax"] += not row["tax"]
         values["rounding"] += row["rounding"]
-        group = channels[(cur, row["channel"] or "unbekannt")]
+        group = channels[(cur, CHANNELS.get(row["channel"], "Unbekannt"))]
         group["net"] += Decimal(row["net"])
         group["invoices"] += row["kind"] == "INVOICE"
         group["cancelled"] += row["kind"] == "STORNO"
     return dict(totals), sorted(channels.items())
+
+
+def series(rows, group):
+    fmt = {"week": "%G KW%V", "month": "%Y-%m", "year": "%Y"}.get(group, "%Y-%m-%d")
+    values = defaultdict(Counter)
+    for row in rows:
+        period = date.fromisoformat(row["date"]).strftime(fmt)
+        bucket = values[(row["currency"], period)]
+        bucket["net"] += Decimal(row["net"])
+        bucket["gross"] += Decimal(row["gross"])
+        bucket["count"] += 1
+    return sorted(values.items())
 
 
 def detail(req, run):
@@ -166,6 +181,13 @@ def detail(req, run):
     lines, changes = reconcile(run.rows)
     revision = sales.fingerprint(lines)
     g = req.GET
+    try:
+        start, end = csvio.day(g.get("start")), csvio.day(g.get("end"))
+        if start and end and start > end:
+            raise ValueError("Beginn liegt nach dem Ende des Zeitraums")
+    except ValueError as exc:
+        messages.error(req, str(exc))
+        return redirect("import_run", run.pk)
     query = g.get("q", "").strip().casefold()
     selected = [
         r
@@ -177,8 +199,8 @@ def detail(req, run):
         )
         and (not g.get("kind") or g["kind"] == r["kind"])
         and (not g.get("state") or g["state"] == r["state"])
-        and (not g.get("start") or r["date"] >= g["start"])
-        and (not g.get("end") or r["date"] <= g["end"])
+        and (not start or r["date"] >= start.isoformat())
+        and (not end or r["date"] <= end.isoformat())
     ]
     if "export" in g:
         stock.require(req.user, "export_data")
@@ -228,6 +250,7 @@ def detail(req, run):
             "cancelled": sum(r["kind"] == "STORNO" for r in selected),
             "issues": sum(bool(r["issue"]) for r in selected),
             "channels": channels,
+            "periods": series(selected, g.get("group")),
             "totals": totals,
             "page_obj": page(req, selected, 100),
             "states": ["Ohne Positionen", "Prüfen", "Ergänzung", "Bekannt"],

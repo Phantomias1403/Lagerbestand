@@ -90,6 +90,19 @@ class BookTests(TestCase):
             self.client.post(url, {"action": "confirm"})
             self.assertFalse(m.Order.objects.exists())
 
+    def test_periods_include_storno_on_its_own_date(self):
+        url = self.open_book().request["PATH_INFO"]
+        response = self.client.get(url, {"group": "day"})
+        daily = dict(response.context["periods"])
+        self.assertEqual(daily["EUR", "2026-03-05"]["net"], Decimal("-15.00"))
+        for group in ("year", "week", "month"):
+            response = self.client.get(url, {"group": group})
+            self.assertEqual(len(response.context["periods"]), 1)
+            self.assertEqual(response.context["periods"][0][1]["net"], 17)
+        self.assertRedirects(
+            self.client.get(url, {"start": "2026-05-01", "end": "2026-01-01"}), url
+        )
+
     def test_validation_precedes_storage(self):
         for text in [
             SAMPLE.replace("17.95;EUR", "17.96;EUR"),
@@ -217,7 +230,9 @@ class BookTests(TestCase):
         a.refresh_from_db()
         self.assertEqual(a.stock, 9)
         self.assertEqual(m.Order.objects.get().marketplace, "amazon")
-        self.assertEqual(m.Movement.objects.filter(movement_type="Warenausgang").count(), 1)
+        self.assertEqual(
+            m.Movement.objects.filter(movement_type="Warenausgang").count(), 1
+        )
 
     def test_reference_shared_with_storno_is_not_reused(self):
         text = SAMPLE.replace("Freitext unbekannt", "ETSY 0000000002 u:000000")

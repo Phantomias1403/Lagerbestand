@@ -17,8 +17,12 @@
   <select name="state" aria-label="Abgleich" data-value="{{ request.GET.state }}">
     <option value="">Alle Status</option>{% for s in states %}<option>{{ s }}</option>{% endfor %}
   </select>
-  <button>Filtern</button><a href="{% url 'import_run' run.pk %}">Zurücksetzen</a>
+  <button>Filtern</button>
 </form>
+<div class="bar">
+  <small>{{ page_obj.paginator.count }} Buchungszeilen in der Auswahl</small>
+  <a href="{% url 'import_run' run.pk %}">Filter zurücksetzen</a>
+</div>
 <div class="metrics">
   <div><small>Rechnungen</small><strong>{{ invoices }}</strong></div>
   <div><small>Stornos</small><strong>{{ cancelled }}</strong></div>
@@ -39,6 +43,21 @@
     <tbody>{% for pair, c in channels %}
       <tr><td>{{ pair.1|capfirst }}</td><td>{{ c.invoices }}</td><td>{{ c.cancelled }}</td><td class="num">{{ c.net|floatformat:2 }} {{ pair.0 }}</td></tr>
     {% endfor %}</tbody>
+  </table></div>
+</details>
+<details {% if request.GET.group %}open{% endif %}>
+  <summary>Umsatz nach Belegdatum</summary>
+  <div class="actions">
+    <a class="btn subtle btn-sm" href="{% querystring group='day' page=None %}">Tag</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='week' page=None %}">Woche</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='month' page=None %}">Monat</a>
+    <a class="btn subtle btn-sm" href="{% querystring group='year' page=None %}">Jahr</a>
+  </div>
+  <div class="table-responsive"><table>
+    <thead><tr><th>Zeitraum</th><th>Buchungen</th><th class="num">Netto</th><th class="num">Brutto</th></tr></thead>
+    <tbody>{% for pair, p in periods %}
+      <tr><td>{{ pair.1 }}</td><td>{{ p.count }}</td><td class="num">{{ p.net|floatformat:2 }} {{ pair.0 }}</td><td class="num">{{ p.gross|floatformat:2 }} {{ pair.0 }}</td></tr>
+    {% empty %}<tr><td colspan="4">Keine Buchungen in dieser Auswahl.</td></tr>{% endfor %}</tbody>
   </table></div>
 </details>
 {% if changes %}
@@ -62,7 +81,7 @@
       <tr>
         <td>{% if r.order_id %}<a href="{% url 'order_detail' r.order_id %}">{{ r.doc }}</a>{% else %}<b>{{ r.doc }}</b>{% endif %}
           {% if r.kind == 'STORNO' %}<span class="bad">Storno</span>{% endif %}<br><small>{{ r.date }} · Z. {{ r.i }}</small></td>
-        <td>{{ r.channel|default:"unbekannt"|capfirst }}<br><small>{{ r.ref }}</small></td>
+        <td>{{ r.channel_name }}<br><small>{{ r.ref }}</small></td>
         <td class="num">{{ r.net|floatformat:2 }}</td>
         <td class="num">{% if r.tax %}{{ r.tax|floatformat:2 }}{% else %}–{% endif %}</td>
         <td class="num">{{ r.gross|floatformat:2 }} {{ r.currency }}{% if r.rounding %}<br><small>Centdifferenz</small>{% endif %}</td>
