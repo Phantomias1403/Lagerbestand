@@ -4,13 +4,14 @@
 
 - Physische Artikel, Standorte, Suche, Varianten, Stücklisten, Bewegungsjournal und Inventur einschließlich CSV und Schutz vor mehrfacher Korrektur.
 - Rechnungsposten mit Vorschau, Prüfung, Analyse, Stichtag, Nachbuchung und eingeschränkter Rücknahme. Das Ausgangsbuch ist eine eigenständige Auswertung und optionale Ergänzung. Bestehende Belege lassen sich nach Bestätigung um fehlende Angaben ergänzen.
+- Sammelposten mit kommagetrennten Belegnummern, Gruppenvergleich zum Ausgangsbuch, Kennzeichnung von Stornobezügen und Simulation mit den aktuell gepflegten Artikelregeln. Der Originalexport wurde in einer isolierten Datenbank geprüft.
 - Umsatz nach Datum und Kanal, Kostenabdeckung, Mindestbestand und Nachbestellung sowie Rechte, Anwendungs-ZIP, lokale Starter und Compose-Konfiguration.
 
 ## Vor der Freigabe prüfen
 
 | Priorität | Was noch zu klären ist | Abnahmekriterium |
 | --- | --- | --- |
-| P0 | Rechnungsposten desselben Zeitraums mit dem Ausgangsbuch und bekannten Artikeln abgleichen | Für Paket, Mix, Rolle, Versand, Rabatt, Druck und Gutschrift sind SKU-Feld, Menge und Wertbasis belegt. Ein erneuter Import ändert weder Umsatz noch Bestand. |
+| P0 | Einzelpositionen je Rechnung aus detailliertem Export oder API mit Sammelposten und realem Artikelstamm abgleichen | Für Paket, Mix, Rolle, Versand, Rabatt, Druck und Gutschrift sind SKU-Feld, Menge und Wertbasis belegt. Ein erneuter Import ändert weder Umsatz noch Bestand. |
 | P0 | Stornos, Ersatzrechnungen, fehlende Titel und doppelte Marktplatzreferenzen fachlich prüfen | Tatsächliche Warenrückläufe und reine Finanzkorrekturen sind getrennt. Nur belegte Bewegungen werden gebucht. |
 | P0 | Bestand und Lagerorte auf einer gesicherten Kopie der Betriebsdaten prüfen | Mengen je SKU, Altjournal, Lagerorte und Benutzer sind abgeglichen. Der Stichtag steht fest. |
 | P1 | Easybill-API mit kleinem Lesefenster prüfen | Dokument- und Positions-IDs, Preisbasis, Zahlungsstatus, Stornokennzeichen und Seitenwechsel sind bestätigt. Erst danach regelmäßige Buchungen aktivieren. |

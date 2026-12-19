@@ -1,8 +1,16 @@
 # Prüfbericht zur Lagerverwaltung
 
-Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Ein bereitgestelltes Easybill-Rechnungsausgangsbuch wurde lokal geprüft. Ein echter Rechnungspostenexport mit SKUs und Mengen lag weiterhin nicht vor.
+Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Ein bereitgestelltes Easybill-Rechnungsausgangsbuch und der zugehörige zusammengefasste Rechnungspostenexport wurden lokal geprüft. Die Originaldaten sind nicht Teil des Repositorys.
 
-## Aktueller Stand mit Rechnungsausgangsbuch
+## Aktueller Stand mit zusammengefassten Rechnungsposten
+
+- Beide Originaldateien mit einem authentifizierten Django-Testclient gegen SQLite im Arbeitsspeicher geprüft. Bei den Belegnummern gab es in keiner Richtung Lücken. Die Beträge der beiden Exporte unterscheiden sich geringfügig. Die Anwendung zeigt die Differenzen und betroffene Beleggruppen. Eine genaue Einzelaufteilung ist im gelieferten Format nicht enthalten.
+- Upload des Buchs und erneute Auswahl aus dem Verlauf, alle Seiten, Filter für fehlende SKUs, Mengenabweichungen und Stornos, CSV-Export, Wiederholung und abgewiesene Buchungsversuche geprüft. Es wurden weder Artikel noch Aufträge oder Bewegungen angelegt. Die Einzelpostenlogik bleibt für echte Belegpositionen separat verfügbar.
+- Acht neue automatisierte Tests mit fiktiven Daten, darunter lange Nummernlisten, Beträge mit mehr als sechs Nachkommastellen, nicht zusammenpassende Dateien, doppelte Belegnummern innerhalb einer Zeile, Rollenrechte und erneuter Import.
+- In Chromium [Sammelposten](sammelposten.csv) und [Ausgangsbuch](ausgangsbuch.csv) hochgeladen, Gruppenauswahl, Filter, Export und erneute Buchauswahl geprüft. [Screenshot der Auswertung](screenshots/sammelposten.png) bei 1440 × 960 sowie Überlaufprüfung bei 1024 × 844 und 390 × 844. Die Bestellliste blieb leer und `check_stock` bestätigte die bestehenden Testbestände.
+- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 72 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. Unter PostgreSQL 16 liefen alle 73 Anwendungstests einschließlich Paralleltests im isolierten Compose-Projekt erfolgreich. `check` und `makemigrations --check --dry-run` ohne Befund. Seit `0007` ist keine neue Schemaänderung nötig.
+
+## Vorheriger Stand mit Rechnungsausgangsbuch
 
 - Originaldatei über den authentifizierten Django-Testclient gegen SQLite im Arbeitsspeicher verarbeitet. Summen für Netto, die ausgewiesene Steuerspalte und Brutto gegen die Schlusszeile geprüft. Stornos, verschiedene Titelformate, fehlende Titel und eine Centabweichung erkannt. Kundenname, Adresse und Titel wurden im gespeicherten Lauf auf Abwesenheit geprüft. Keine echten Geschäftsdaten oder Dateiauszüge in den Testdateien.
 - Direktimport, Kanalfilter, Seitenwechsel, Abgleichsexport, Schutz vor versehentlichem Artikelimport und fehlende Bestandswirkung geprüft. Für die Kombination mit simulierten Rechnungsposten wurden sowohl der direkte Zweitupload als auch die Auswahl aus dem Verlauf getestet. Nur die eindeutig zugeordnete Testposition wurde einmal gebucht. Der Stornofall blieb gesperrt.

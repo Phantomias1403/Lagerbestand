@@ -62,7 +62,17 @@ Bei Sonderpfaden auch für direkte manage.py-Aufrufe `DB_NAME` entsprechend setz
 
 Das Ausgangsbuch allein liefert keine SKUs oder Paketanzahlen. Es kann deshalb keine Artikelverkäufe, Lagerabgänge, pro Stück erzielten Preise oder verlässlichen Deckungsbeiträge belegen. Dafür werden Rechnungsposten oder geprüfte API-Positionen benötigt.
 
-## Easybill-Rechnungsposten importieren
+## Zusammengefasste Rechnungsposten vergleichen
+
+Unter **Easybill-Importe** den [Beispielexport mit Sammelposten](docs/sammelposten.csv) öffnen. Enthält die Spalte `Dokumentennummer` kommagetrennte Listen, öffnet sich die Auswertung für die gesamte Datei. Auch die einzelnen Zeilen derselben Datei bleiben dort. So wird kein Teil eines zusammengefassten Exports versehentlich als eigenständige Bestellung gebucht.
+
+1. Unter **Mit Rechnungsausgangsbuch vergleichen** ein bereits eingelesenes Buch wählen oder das [passende Buch](docs/ausgangsbuch.csv) hochladen. Für beide Dateien sollte derselbe Zeitraum gelten. Die Ansicht zeigt gemeinsame und fehlende Belegnummern. Führende Nullen bleiben erhalten.
+2. Nettoumsatz und Steuer werden einmal je Zeile summiert. Ein Punkt oder Komma trennt die Nachkommastellen, Tausendertrennzeichen sind im Sammelformat unzulässig. Beträge mit bis zu 16 Nachkommastellen bleiben im Original erhalten. Der Abgleich vergleicht je Währung die Summen vor der Anzeige auf Cent. Brutto der Posten ergibt sich aus Netto plus Steuer. Das Buch liefert den ausgewiesenen Rechnungsbetrag.
+3. Unter **Bruttoabgleich** die Gruppen prüfen. Beispielhaft verknüpft eine gemeinsame Versandzeile zwei Rechnungen. Sämtliche Zeilen, die direkt oder indirekt über Belegnummern zusammenhängen, werden als eine Gruppe abgeglichen. Der Gruppenbetrag sagt nichts über die Aufteilung auf einzelne Rechnungen aus.
+4. Über SKU, Titel oder Dokumentennummer suchen und nach abweichenden Mengen, Stornobezug oder fehlenden Zuordnungen filtern. Der Export enthält die Auswahl, die Summen darüber gelten für die gesamte Datei. `Nummer` ist die Verkaufs-SKU, wenn `Nummer (Rechnungsposten)` leer ist. Abweichende befüllte Nummern bleiben offen. Die aktuell gepflegten Regeln bestimmen die angezeigten Basismengen und rechnerischen Einzelpreise. Mixe ohne Preisverteilung erhalten keinen Komponentenpreis.
+5. Die Auswertung erzeugt keine Lagerbewegungen und keine zusätzlichen Umsätze im Dashboard. Eine Zeile mit drei verkauften Paketen und zwei Rechnungsnummern enthält keine Zuordnung der drei Pakete zu den einzelnen Rechnungen. Auch bei gleicher Menge und Belegzahl können Stornos die Verteilung verändern. Für konkrete Buchungen einen Einzelpostenexport oder geprüfte API-Positionen verwenden. Nach Aktualisierung alte, fehlgeschlagene Sammelimporte neu hochladen.
+
+## Easybill-Rechnungsposten einzeln importieren
 
 1. Zunächst den Bestand durch Anfangsbuchung oder bestätigte Zählung festlegen. Schon enthaltene frühere Verkäufe gehören in die **Analyse**. Der Rechnungspostenexport allein ergibt keinen Anfangsbestand.
 2. Unter **Easybill-Importe** eine CSV ohne unnötige Kundenspalten hochladen. UTF-8 mit oder ohne BOM und Windows-1252 werden unterstützt. Die Anwendung bewahrt die Quelldaten je Lauf auf. Dateigrenze 25 MB und 100.000 Zeilen. Die mitgelieferten [Rechnungsposten](docs/easybill.csv) und [Artikel](docs/artikel.csv) sind rein fiktiv.
