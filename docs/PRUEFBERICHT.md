@@ -2,13 +2,22 @@
 
 Die Tests liefen in getrennten lokalen Datenbanken. Es gab keinen Zugriff auf den produktiven Server, keine echten Verkäufe, keine Änderungen an Marktplätzen und keine Bereitstellung auf Hostinger. Die Beispieldateien [Artikel](artikel.csv) und [Rechnungsposten](easybill.csv) sind frei erfunden. Der reale Easybill-Export lag nicht vor.
 
+## Folgeprüfung für Zähllisten und Belegabgleich
+
+Im Anschluss an die erste Ausbaustufe wurden 14 Tests ergänzt. Die nachfolgenden Zahlen ersetzen für den neuen Branch die ursprünglichen Testzahlen weiter unten.
+
+- SQLite im Projektstamm mit `python lagerbestand_site/manage.py test` ergab 55 bestandene Tests einschließlich Upgrade und zwei übersprungene Paralleltests. `check` und `makemigrations --check --dry-run` waren ohne Befund. Es ist keine zusätzliche Datenbankmigration nötig.
+- PostgreSQL 16 im isolierten Compose-Projekt mit `python manage.py test` ergab 56 bestandene Anwendungstests. Bei zwei gleichzeitig bestätigten Zähllisten für denselben Artikel am selben Ort wurde nur eine Korrektur gebucht. Der erste Containerlauf konnte die alte Beispieldatei wegen ihrer Dateirechte nicht lesen. Der erfolgreiche Lauf verwendete den aktuellen Quellcode samt Beispieldatei unter dem Anwendungsbenutzer in einem temporären Verzeichnis des Testcontainers.
+- Chromium mit Playwright bei 1440 × 960 sowie Überlaufprüfung bei 1024 × 844 und 390 × 844. Die [Inventur-CSV](screenshots/inventur-csv.png) mit negativer Zählung wurde vollständig zurückgewiesen. Die korrigierte Datei mit drei Zahlen ergab zwei Abweichungen. Bei ungespeicherten Eingaben war die Bestätigung gesperrt. Nach Bestätigung waren Journal und Bestände laut `check_stock` konsistent.
+- Der [Belegabgleich](screenshots/belegabgleich.png) mit den beiden fiktiven Dateien [Rechnungsposten](easybill.csv) und [Belegdaten](belege.csv) ergab drei Treffer bei vier Dokumenten. Vorschau erneuert, im Analysemodus übernommen und erneut geprüft. Die vorhandenen Belege wurden erkannt. Automatisierte Tests prüfen zudem Konflikte, nicht passende Nummern, Stichtag und die Bestätigung aus einem veralteten Browserfenster.
+
 ## Was sich am Datenbestand ändert
 
 Der [Befund vor der Migration](UPGRADE.md) beschreibt die Fehler der bisherigen Version. Die neue Buchungslogik trennt Verkaufsmenge, physische Menge und Lagerort. Sie speichert die aufgelösten Komponenten und Kosten je Position. Statuswechsel und Korrekturen buchen nur die Differenz. Beim Abschluss eines Auftrags bleiben verkaufte Stücke ausgebucht. Die Inventur korrigiert die Abweichung zum eingefrorenen Soll.
 
 CSV und API benutzen denselben Belegabgleich. Die Vorschau zeigt je Position die Wirkung oder den Grund für die ausbleibende Buchung. Unbekannte SKUs bleiben zur Klärung erhalten. Amazon dient separat zum Abgleich. Der Artikelimport hat eigene Regeln für Pflichtfelder und leere Werte. [Bedienung, Zuordnung und Formeln](../README.md) erläutern die Entscheidungen im Detail.
 
-## Ausgeführte Prüfungen
+## Prüfungen der ersten Ausbaustufe
 
 | Umgebung und Aufruf | Ergebnis |
 | --- | --- |
