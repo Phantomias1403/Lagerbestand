@@ -3,6 +3,7 @@ from django.urls import path
 
 from . import (
     backup,
+    count_csv,
     orders,
     progress,
     reports,
@@ -49,6 +50,13 @@ urlpatterns = [
     ),
     route("journal/", w.journal, "journal"),
     route("inventory/", w.inventory, "inventory", "correct_stock"),
+    route(
+        "inventory/<int:pk>/csv/",
+        count_csv.download,
+        "count_csv",
+        "correct_stock",
+        "export_data",
+    ),
     route("inventory/<int:pk>/", w.inventory, "count", "correct_stock"),
     route(
         "export/articles/", w.export_articles, "export_articles", "export_data", finance

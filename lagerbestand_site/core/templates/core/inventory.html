@@ -5,12 +5,80 @@
 <label>Kategorie<select name="category"><option value="">Alle Kategorien</option>{% for c in categories %}<option>{{ c.name }}</option>{% endfor %}</select></label>
 <label>Zähldatum<input name="date" type="date" value="{% now 'Y-m-d' %}"></label>
 <button>Zählliste erstellen</button></form></section>
-<h2>Inventuren</h2><div class="table-responsive"><table>{% for t in page_obj %}<tr><td><a href="/inventory/{{ t.pk }}/">#{{ t.pk }} · {{ t.date }}</a></td><td>{{ t.scope }}</td><td>{{ t.user }}</td><td>{{ t.completed|default:"Offen" }}</td></tr>{% empty %}<tr><td>Noch keine Inventur angelegt.</td></tr>{% endfor %}</table></div>
-{% else %}<a href="/inventory/">← Inventuren</a><h1>Zählliste #{{ take.pk }}</h1><p>{{ take.scope }} · {{ take.date }} · {{ take.user }}</p>
-<p>Gezählt wird zum Stand der Liste. Spätere Bewegungen bleiben erhalten. Bitte nach der Zählung erfasste Zu- und Abgänge nicht mitzählen.</p>
-<form method="post">{% csrf_token %}<input type="hidden" name="revision" value="{{ take.updated_at.isoformat }}"><div class="table-responsive"><table><thead><tr><th>Ort</th><th>Artikel</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Jetzt</th></tr></thead><tbody>
-{% for line in page_obj %}<tr><td>{{ line.balance.location }}</td><td>{{ line.balance.article }}</td><td>{{ line.expected }}</td><td>{% if take.completed %}{{ line.actual }}{% else %}<input aria-label="Ist {{ line.balance.article.sku }}" type="number" min="0" name="{{ line.pk }}" value="{{ line.actual|default_if_none:'' }}">{% endif %}</td><td>{{ line.difference|default_if_none:"–" }}</td><td>{{ line.balance.quantity }}</td></tr>{% endfor %}
-</tbody></table></div>{% if not take.completed %}<button class="subtle">Speichern & Differenzen prüfen</button>{% endif %}</form>
-{% if take.completed %}<p class="notice">Bestätigt am {{ take.completed }} · {{ take.confirmed_by }}</p>
-{% elif ready %}<form method="post" data-ask="Gespeicherte Differenzen aller Seiten buchen?">{% csrf_token %}<input type="hidden" name="revision" value="{{ take.updated_at.isoformat }}"><p>Nur gespeicherte Werte aller Seiten werden gebucht.</p><button name="confirm">Inventur verbindlich buchen</button></form>{% endif %}
-{% endif %}{% endblock %}
+<h2>Inventuren</h2><div class="table-responsive"><table>{% for t in page_obj %}<tr><td><a href="/inventory/{{ t.pk }}/">#{{ t.pk }} · {{ t.date }}</a></td><td>{{ t.scope }}</td><td>{{ t.user }}</td><td>{% if t.completed %}{{ t.completed }}{% elif t.superseded %}<span class="bad">Überholt</span>{% else %}Offen{% endif %}</td></tr>{% empty %}<tr><td>Noch keine Inventur angelegt.</td></tr>{% endfor %}</table></div>
+{% else %}
+<a href="{% url 'inventory' %}">← Inventuren</a>
+<div class="bar">
+  <h1>Zählliste #{{ take.pk }}</h1>
+  {% if perms.core.export_data %}
+    <a class="btn subtle" href="{% url 'count_csv' take.pk %}">Zählliste als CSV</a>
+  {% endif %}
+</div>
+<p>{{ take.scope }} · {{ take.date }} · {{ take.user }}</p>
+{% if take.completed %}
+  <p class="notice">Bestätigt am {{ take.completed }} · {{ take.confirmed_by }}</p>
+{% elif other %}
+  <p class="notice warning">Diese Liste ist überholt. <a href="{% url 'count' other.pk %}">Inventur #{{ other.pk }}</a> wurde für mindestens eine gemeinsame Position bestätigt. Bitte eine <a href="{% url 'inventory' %}">neue Liste erstellen</a> und erneut zählen.</p>
+{% else %}
+  <p>Zum Zeitpunkt der Listenerstellung zählen. Spätere Zu- und Abgänge bleiben erhalten.</p>
+  {% if perms.core.manage_imports %}
+    <details {% if 'upload' in request.POST %}open{% endif %}>
+      <summary>Ist-Werte aus CSV übernehmen</summary>
+      <p>Aktuelle Zählliste verwenden und nur „Ist“ ändern. Leere Felder behalten gespeicherte Werte. Für leere Fächer 0 eintragen.</p>
+      <form method="post" enctype="multipart/form-data" class="filters" data-count-action>
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ take.updated_at.isoformat }}">
+        <label>Ausgefüllte Zählliste<input type="file" name="file" accept=".csv,text/csv" required></label>
+        <button name="upload">Zählwerte übernehmen</button>
+      </form>
+    </details>
+  {% endif %}
+{% endif %}
+<div class="actions" aria-label="Zählpositionen filtern">
+  <a class="btn {% if request.GET.filter %}subtle{% endif %}" href="{% url 'count' take.pk %}">Alle ({{ summary.total }})</a>
+  <a class="btn {% if request.GET.filter != 'open' %}subtle{% endif %}" href="?filter=open">Offen ({{ summary.missing }})</a>
+  <a class="btn {% if request.GET.filter != 'diff' %}subtle{% endif %}" href="?filter=diff">Abweichungen ({{ summary.changed }})</a>
+</div>
+<form method="post" id="count-lines">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ take.updated_at.isoformat }}">
+  <div class="table-responsive">
+    <table>
+      <thead><tr><th>Ort</th><th>Artikel</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Jetzt</th></tr></thead>
+      <tbody>
+      {% for line in page_obj %}
+        <tr>
+          <td>{{ line.balance.location }}</td>
+          <td>{{ line.balance.article }}<br><small>{{ line.balance.article.unit }}</small></td>
+          <td>{{ line.expected }}</td>
+          <td>
+            {% if editable %}
+              <input aria-label="Ist {{ line.balance.article.sku }} am Ort {{ line.balance.location }}" type="number" min="0" max="2147483647" name="{{ line.pk }}" value="{{ line.actual|default_if_none:'' }}">
+            {% else %}
+              {{ line.actual|default_if_none:"–" }}
+            {% endif %}
+          </td>
+          <td>{% if line.difference %}<strong class="bad">{{ line.difference }}</strong>{% else %}{{ line.difference|default_if_none:"–" }}{% endif %}</td>
+          <td>{{ line.balance.quantity }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6">Keine Positionen für diese Auswahl.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if editable and page_obj %}<button class="subtle">Speichern & Differenzen prüfen</button>{% endif %}
+</form>
+{% if editable and not summary.missing %}
+  <section>
+    <h2>Inventur abschließen</h2>
+    <p>Die Bestätigung gilt für alle {{ summary.total }} Positionen auf allen Seiten. Gespeicherte Abweichungen werden als Differenz gebucht.</p>
+    <form method="post" data-count-action data-ask="Gespeicherte Differenzen aller Seiten buchen?">
+      {% csrf_token %}
+      <input type="hidden" name="revision" value="{{ take.updated_at.isoformat }}">
+      <button name="confirm">Inventur verbindlich buchen</button>
+    </form>
+  </section>
+{% endif %}
+{% endif %}
+{% endblock %}

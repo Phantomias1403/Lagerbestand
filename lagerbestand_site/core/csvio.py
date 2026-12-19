@@ -130,20 +130,19 @@ def day(s):
     raise ValueError("Datum als JJJJ-MM-TT oder TT.MM.JJJJ angeben")
 
 
+def safe_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def csv_response(filename, rows):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
     response.write("\ufeff")
     writer = csv.writer(response, delimiter=";")
     for row in rows:
-        writer.writerow(
-            [
-                "'" + v
-                if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
-                else v
-                for v in row
-            ]
-        )
+        writer.writerow([safe_cell(v) for v in row])
     return response
 
 

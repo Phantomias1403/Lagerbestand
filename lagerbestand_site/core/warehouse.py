@@ -1,12 +1,12 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, F, Q, Sum, When
+from django.db.models import Case, Count, Exists, F, OuterRef, Q, Sum, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import csvio, forms, stock
+from . import count_csv, csvio, forms, stock
 from . import models as m
 
 
@@ -163,6 +163,15 @@ def movement(req, article_id):
     )
 
 
+def count_lines(take, mode):
+    lines = take.lines.select_related("balance__article").order_by("pk")
+    if mode == "open":
+        return lines.filter(actual=None)
+    if mode == "diff":
+        return lines.exclude(actual=None).exclude(actual=F("expected"))
+    return lines
+
+
 @transaction.atomic
 def inventory(req, pk=None):
     take = (
@@ -206,40 +215,80 @@ def inventory(req, pk=None):
                 stock.audit(req.user, f"Zählliste #{take.pk}")
             elif take.completed:
                 raise ValueError("Bereits abgeschlossen")
+            elif req.POST.get("revision") != take.updated_at.isoformat():
+                raise ValueError(
+                    "Zählliste wurde zwischenzeitlich geändert · neu laden"
+                )
             elif "confirm" in req.POST:
-                if req.POST.get("revision") != take.updated_at.isoformat():
-                    raise ValueError("Zählung geändert · erneut prüfen")
                 stock.finish_count(take, req.user)
             else:
-                if req.POST.get("revision") != take.updated_at.isoformat():
-                    raise ValueError(
-                        "Zählliste wurde zwischenzeitlich geändert · neu laden"
+                if stock.overlapping_count(take):
+                    raise ValueError("Zählliste überholt · neue Liste erstellen")
+                if "upload" in req.POST:
+                    stock.require(req.user, "manage_imports")
+                    changes = count_csv.parse(take, req.FILES.get("file"))
+                    source = "CSV"
+                else:
+                    source = "Formular"
+                    changes = []
+                    for line in page(
+                        req, count_lines(take, req.GET.get("filter")), 100
+                    ):
+                        raw = req.POST.get(str(line.pk))
+                        if raw is not None:
+                            actual = csvio.integer(raw) if raw else None
+                            if actual is not None and actual < 0:
+                                raise ValueError("Negative Zählung")
+                            if actual != line.actual:
+                                line.actual = actual
+                                changes.append(line)
+                if changes:
+                    m.Count.objects.bulk_update(changes, ["actual"], batch_size=500)
+                    take.save()
+                    stock.audit(
+                        req.user,
+                        f"Inventur #{take.pk} · {source} · {len(changes)} Zählwerte geändert",
                     )
-                changes = []
-                for line in page(req, take.lines.order_by("pk"), 100):
-                    raw = req.POST.get(str(line.pk))
-                    if raw:
-                        line.actual = csvio.integer(raw)
-                        if line.actual < 0:
-                            raise ValueError("Negative Zählung")
-                        changes.append(line)
-                m.Count.objects.bulk_update(changes, ["actual"])
-                take.save()
+                messages.success(
+                    req,
+                    f"{len(changes)} Zählwerte geändert. Bestand bleibt bis zur Bestätigung unverändert.",
+                )
+                if source == "CSV":
+                    return redirect("count", take.pk)
             return redirect(req.get_full_path()) if pk else redirect("count", take.pk)
         except ValueError as exc:
             messages.error(req, str(exc))
-    lines = (
-        take.lines.select_related("balance__article").order_by("pk")
-        if take
-        else m.Stocktake.objects.order_by("-pk")
-    )
+    summary = other = None
+    if take:
+        lines = count_lines(take, req.GET.get("filter"))
+        summary = take.lines.aggregate(
+            total=Count("pk"),
+            missing=Count("pk", filter=Q(actual=None)),
+            changed=Count(
+                "pk", filter=Q(actual__isnull=False) & ~Q(actual=F("expected"))
+            ),
+        )
+        if not take.completed:
+            other = stock.overlapping_count(take)
+    else:
+        overlaps = m.Count.objects.filter(
+            stocktake_id=OuterRef("pk"),
+            balance__count__stocktake__completed__gte=OuterRef("created_at"),
+        )
+        lines = (
+            m.Stocktake.objects.select_related("user")
+            .annotate(superseded=Exists(overlaps))
+            .order_by("-pk")
+        )
     return render(
         req,
         "core/inventory.html",
         dict(
             take=take,
             page_obj=page(req, lines, 100),
-            ready=take and not lines.filter(actual=None).exists(),
+            summary=summary,
+            other=other,
+            editable=take and not take.completed and not other,
             categories=m.Category.objects.all(),
             locations=m.Balance.objects.values_list("location", flat=True).distinct(),
         ),
