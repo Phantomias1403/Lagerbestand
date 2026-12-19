@@ -12,7 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import models as m
-from . import invoice_book, stock
+from . import grouped, invoice_book, stock
 from .csvio import SALES, day, import_articles, integer, mapped, master_plan, number
 
 
@@ -25,7 +25,7 @@ def fingerprint(data):
 def amount(raw, mode, quantity, units, style):
     if not mode:
         return None
-    value = number(raw, style)
+    value = number(raw, style, precision=16)
     if value is None:
         return None
     if mode == "package":
@@ -34,6 +34,9 @@ def amount(raw, mode, quantity, units, style):
         if not units:
             return None
         value *= units * quantity
+    # Keep the original value in item.raw and round only at the model boundary.
+    if value.as_tuple().exponent < -6 and abs(value) < 10**14:
+        value = value.quantize(Decimal("0.000001"))
     if abs(value) >= 10**14:
         raise ValueError("Zeilenwert zu groß")
     return value
@@ -108,6 +111,10 @@ def line(row, options, catalog):
 
 def document(row, opts):
     doc = row.get("document", "")
+    if "," in doc:
+        raise ValueError(
+            "Mehrere Belege in einer Zeile · als Sammelposten neu hochladen"
+        )
     if not doc or len(doc) > 100:
         raise ValueError("Dokumentennummer fehlt oder ist zu lang")
     channel = (row.get("channel") or opts.get("channel") or "unbekannt").lower()
@@ -248,6 +255,8 @@ def supplement_groups(groups, supplement, summary):
 
 
 def plan(run, lock=False, progress=None):
+    if run.source in {grouped.SOURCE, invoice_book.SOURCE}:
+        raise ValueError("Auswertungen sind keine Lagerbuchungen")
     opts = run.options
     summary = {
         "counts": Counter(),

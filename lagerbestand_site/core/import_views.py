@@ -9,7 +9,7 @@ from amazon.importer import AmazonOrderImporter
 from amazon.models import AmazonOrder
 from amazon.sp_api import AmazonSpApiError
 
-from . import csvio, forms, invoice_book, sales, stock
+from . import csvio, forms, grouped, invoice_book, sales, stock
 from . import models as m
 from .easybill import EasybillApiError, EasybillOrderImporter
 from .orders import CHANNELS
@@ -44,6 +44,19 @@ def upload(req, master=False):
                 raise ValueError(
                     "Kundenfelder vor dem Import entfernen oder vollständiges Ausgangsbuch verwenden"
                 )
+            if grouped.detected(rows):
+                if master:
+                    raise ValueError("Rechnungsposten unter Easybill-Importe öffnen")
+                entries = grouped.parse(rows)
+                run = m.ImportRun.objects.create(
+                    user=req.user,
+                    source=grouped.SOURCE,
+                    filename=file.name,
+                    rows=entries,
+                    state="Auswertung",
+                )
+                stock.audit(req.user, f"Sammelposten #{run.pk} · {len(entries)} Zeilen")
+                return redirect("import_run", run.pk)
             run = m.ImportRun.objects.create(
                 user=req.user,
                 source="Artikel" if master else "CSV",
@@ -140,6 +153,10 @@ def run_detail(req, pk):
         else m.ImportRun,
         pk=pk,
     )
+    if run.source == grouped.SOURCE:
+        from .grouped_views import detail
+
+        return detail(req, run)
     if run.source == invoice_book.SOURCE:
         from .book_views import detail
 

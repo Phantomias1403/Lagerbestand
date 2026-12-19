@@ -88,7 +88,7 @@ def mapped(run):
         yield {key: row[i].strip() for key, i in indices.items()}
 
 
-def number(value, style="auto"):
+def number(value, style="auto", *, precision=6):
     if value is None or value == "":
         return None
     s = str(value).strip().replace("€", "").replace("EUR", "").strip()
@@ -104,8 +104,10 @@ def number(value, style="auto"):
         r"[+-]?\d{1,3}(" + re.escape(group) + r"\d{3})+", whole
     ):
         raise ValueError("Tausendergruppe prüfen")
-    if fraction and (not fraction.isdigit() or len(fraction) > 6):
-        raise ValueError("Dezimalformat oder Genauigkeit prüfen (max. 6 Stellen)")
+    if fraction and (not fraction.isdigit() or len(fraction) > precision):
+        raise ValueError(
+            f"Dezimalformat oder Genauigkeit prüfen (max. {precision} Stellen)"
+        )
     result = Decimal(whole.replace(group, "") + "." + (fraction or "0"))
     if abs(result) >= 10**14:
         raise ValueError("Zahl zu groß")
