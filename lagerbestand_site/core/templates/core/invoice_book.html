@@ -25,7 +25,7 @@
 </div>
 <div class="metrics">
   <div><small>Rechnungen</small><strong>{{ invoices }}</strong></div>
-  <div><small>Stornos</small><strong>{{ cancelled }}</strong></div>
+  <a href="{% url 'cancellations' run.pk %}"><small>Stornos prüfen →</small><strong>{{ cancelled }}</strong></a>
   <a href="{% querystring state='Prüfen' page=None %}"><small>Zeilen zur Prüfung</small><strong>{{ issues }}</strong></a>
   {% for cur, t in totals.items %}
     <div><small>Netto · {{ cur }}</small><strong>{{ t.net|floatformat:2 }}</strong></div>

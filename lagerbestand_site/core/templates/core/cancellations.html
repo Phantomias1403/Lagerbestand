@@ -1,0 +1,87 @@
+{% extends 'core/base.html' %}
+{% block title %}Stornos prüfen{% endblock %}
+{% block content %}
+<a href="{% url 'import_run' book.pk %}">← Ausgangsbuch #{{ book.pk }}</a>
+<div class="bar">
+  <h1>Stornos und Ersatzrechnungen</h1>
+  {% if perms.core.export_data %}<a class="btn subtle" href="{% querystring export=1 %}">Prüfliste als CSV</a>{% endif %}
+</div>
+<p class="notice">Die Prüfung gilt für dieses Ausgangsbuch. Sie dokumentiert die Entscheidung. Tatsächliche Rückläufe bitte separat in der Bestellung buchen.</p>
+<div class="metrics">
+  <a href="{% url 'cancellations' book.pk %}"><small>Stornos im Buch</small><strong>{{ total }}</strong></a>
+  <a href="?status=open"><small>Offen</small><strong>{{ open_count }}</strong></a>
+  <div><small>Offen mit möglichem Ersatz</small><strong>{{ potential }}</strong></div>
+</div>
+<form class="filters">
+  <input name="q" value="{{ request.GET.q }}" placeholder="Beleg oder Referenz" aria-label="Beleg oder Referenz">
+  <select name="status" aria-label="Prüfstand" data-value="{{ request.GET.status }}">
+    <option value="">Alle Prüfstände</option>
+    {% for k,v in choices %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+  </select>
+  <button>Filtern</button><a href="{% url 'cancellations' book.pk %}">Zurücksetzen</a>
+</form>
+{% for c in page_obj %}
+<section>
+  <div class="bar">
+    <h2>Storno {{ c.doc }}</h2>
+    <span class="{% if c.decision == 'open' %}bad{% else %}tag{% endif %}">{{ c.latest.get_decision_display|default:"Offen" }}</span>
+  </div>
+  <p>{{ c.channel }}{% if c.ref %} · {{ c.ref }}{% endif %}</p>
+  {% if c.warning %}<p class="notice warning">{{ c.warning }}</p>{% endif %}
+  <div class="table-responsive">
+    <table>
+      <thead><tr><th>Art</th><th>Beleg</th><th>Datum</th><th class="num">Netto</th><th class="num">Brutto</th></tr></thead>
+      <tbody>
+        {% if c.invoice %}{% include 'core/cancellation_row.html' with row=c.invoice label="Rechnung" %}{% endif %}
+        {% include 'core/cancellation_row.html' with row=c.cancel label="Storno" %}
+        {% for r in c.related %}
+          {% if r.doc == c.latest.replacement %}
+            {% include 'core/cancellation_row.html' with row=r label="Bestätigter Ersatz" %}
+          {% elif r in c.candidates %}
+            {% include 'core/cancellation_row.html' with row=r label="Möglicher Ersatz" %}
+          {% else %}
+            {% include 'core/cancellation_row.html' with row=r label="Anderem Storno zugeordnet" %}
+          {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if c.related %}<p class="muted">Die Rechnungen haben dieselbe Marktplatzreferenz. Bitte Originalbelege und Versand vor der Bestätigung prüfen.</p>{% endif %}
+  {% for o in c.orders %}
+    <p><a href="{% url 'order_detail' o.pk %}">Bestellung {{ o.order_number }} und Bewegungen →</a> · {{ o.get_status_display }} · {% if o.void %}Zurückgenommen{% elif o.live %}Bestandswirksam{% else %}Analyse{% endif %}</p>
+  {% empty %}<p class="muted">Keine zugehörigen Einzelbestellungen im Lager.</p>{% endfor %}
+  {% if c.history %}
+    <details><summary>Prüfverlauf ({{ c.history|length }})</summary>
+      {% for h in c.history %}
+        <p><strong>{{ h.get_decision_display }} {{ h.replacement }}</strong> · {{ h.created_at }} · {{ h.user }}<br>{{ h.note }}</p>
+      {% endfor %}
+    </details>
+  {% endif %}
+  {% if perms.core.add_cancellationreview %}
+    <details>
+      <summary>Prüfstand dokumentieren</summary>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="document" value="{{ c.doc }}">
+        <input type="hidden" name="revision" value="{{ c.revision }}">
+        <div class="fields">
+          <label>Entscheidung<select name="decision" required>
+            <option value="">Bitte wählen</option>
+            {% for k,v in choices %}
+              {% if k == 'replacement' and not c.candidates %}
+              {% elif k == 'open' and c.decision == 'open' %}
+              {% else %}<option value="{{ k }}">{{ v }}</option>{% endif %}
+            {% endfor %}
+          </select></label>
+          {% if c.candidates %}<label>Ersatzrechnung<select name="replacement"><option value="">Keine</option>
+            {% for r in c.candidates %}<option>{{ r.doc }}</option>{% endfor %}
+          </select></label>{% endif %}
+        </div>
+        <label>Begründung ohne Kundendaten<textarea name="note" rows="2" maxlength="500" required></textarea></label>
+        <button>Prüfstand speichern</button>
+      </form>
+    </details>
+  {% endif %}
+</section>
+{% empty %}<section>Keine Stornos für diese Auswahl.</section>{% endfor %}
+{% endblock %}

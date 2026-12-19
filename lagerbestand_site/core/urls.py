@@ -3,6 +3,7 @@ from django.urls import path
 
 from . import (
     backup,
+    cancellations,
     count_csv,
     orders,
     progress,
@@ -66,6 +67,13 @@ urlpatterns = [
     ),
     route("easybill/", imports.upload, "sales_import", manage, finance),
     route("imports/progress/", progress.status, "import_progress", manage, finance),
+    route(
+        "imports/<int:pk>/cancellations/",
+        cancellations.review,
+        "cancellations",
+        manage,
+        finance,
+    ),
     route("imports/<int:pk>/", imports.run_detail, "import_run", manage, finance),
     route("orders/", orders.listing, "order_list", finance),
     route("orders/analysis/", reports.dashboard, "order_analysis", finance),
