@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from . import csvio, invoice_book, sales, stock
@@ -64,7 +65,8 @@ def cases(book):
             if r["doc"] != doc
             and r["doc"] not in cancellations
             and r["currency"] == cancellation["currency"]
-            and (not invoice or r["date"] >= invoice["date"])
+            and r["date"] >= (invoice or cancellation)["date"]
+            and Decimal(r["net"]) >= 0
             and Decimal(r["gross"]) >= 0
         ]
         candidates = [r for r in related if assigned.get(r["doc"], doc) == doc]
@@ -182,7 +184,10 @@ def review(req, pk):
             )
         except ValueError as exc:
             messages.error(req, str(exc))
-        return redirect("cancellations", pk)
+        target = reverse("cancellations", args=[pk])
+        filters = req.GET.copy()
+        filters.pop("export", None)
+        return redirect(target + ("?" + filters.urlencode() if filters else ""))
     book = get_object_or_404(m.ImportRun, pk=pk, source=invoice_book.SOURCE)
     all_cases = list(cases(book))
     query = req.GET.get("q", "").casefold().strip()

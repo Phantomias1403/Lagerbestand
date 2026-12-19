@@ -46,7 +46,7 @@
       </tbody>
     </table>
   </div>
-  {% if c.related %}<p class="muted">Die Rechnungen haben dieselbe Marktplatzreferenz. Bitte Originalbelege und Versand vor der Bestätigung prüfen.</p>{% endif %}
+  {% if c.related and c.decision == "open" %}<p class="muted">Die Rechnungen haben dieselbe Marktplatzreferenz. Bitte Originalbelege und Versand vor der Bestätigung prüfen.</p>{% endif %}
   {% for o in c.orders %}
     <p><a href="{% url 'order_detail' o.pk %}">Bestellung {{ o.order_number }} und Bewegungen →</a> · {{ o.get_status_display }} · {% if o.void %}Zurückgenommen{% elif o.live %}Bestandswirksam{% else %}Analyse{% endif %}</p>
   {% empty %}<p class="muted">Keine zugehörigen Einzelbestellungen im Lager.</p>{% endfor %}

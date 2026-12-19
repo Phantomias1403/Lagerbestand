@@ -496,5 +496,7 @@ class CancellationReview(models.Model):
     created_at = models.DateTimeField(default=timezone.now, editable=False)
 
     class Meta:
-        ordering = ["-pk"]
-        indexes = [models.Index(fields=["book", "document", "id"], name="book_review_history")]
+        ordering: ClassVar[list[str]] = ["-pk"]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["book", "document", "id"], name="book_review_history")
+        ]

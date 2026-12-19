@@ -123,3 +123,30 @@ class CancellationTests(TestCase):
         self.book.source = "CSV"
         self.book.save()
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_only_eligible_invoices_in_same_currency_and_period(self):
+        self.book.rows.extend(
+            [
+                {**entry("EARLY"), "date": "2026-02-28"},
+                {**entry("OTHER"), "currency": "USD"},
+                {**entry("NEG"), "net": "-1"},
+                entry("VOID"),
+                entry("VOID", cancel=True),
+            ]
+        )
+        self.book.save()
+        case = next(cancellations.cases(self.book))
+        self.assertEqual([r["doc"] for r in case["candidates"]], ["B"])
+        self.book.rows[1]["ref"] = "conflict"
+        self.book.save()
+        self.assertFalse(next(cancellations.cases(self.book))["candidates"])
+
+    def test_filter_survives_review_and_return_is_only_a_note(self):
+        url = self.url + "?status=open&q=A"
+        response = self.client.post(
+            url, self.form(decision="return", replacement=""), follow=True
+        )
+        self.assertEqual(response.redirect_chain, [(url, 302)])
+        self.assertEqual(response.context["page_obj"].paginator.count, 0)
+        self.assertEqual(self.book.reviews.get().decision, "return")
+        self.assertFalse(m.Movement.objects.exists())
